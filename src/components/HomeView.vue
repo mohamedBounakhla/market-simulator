@@ -1,6 +1,32 @@
 <template>
     <div class="market-simulator">
-        <div class="chart-container" ref="chartContainer"></div>
+        <div class="chart-controls">
+            <div class="timeframe-selector">
+                <span>Timeframe:</span>
+                <button
+                    v-for="tf in availableTimeframes"
+                    :key="tf"
+                    :class="{ active: currentTimeframe === tf }"
+                    @click="changeTimeframe(tf)"
+                >
+                    {{ tf }}
+                </button>
+            </div>
+            <div class="time-range-selector">
+                <span>Range:</span>
+                <button
+                    v-for="range in timeRanges"
+                    :key="range.id"
+                    :class="{ active: currentRange === range.id }"
+                    @click="changeTimeRange(range.id)"
+                >
+                    {{ range.label }}
+                </button>
+            </div>
+        </div>
+        <div class="chart-wrapper">
+            <div class="chart-container" ref="chartContainer"></div>
+        </div>
     </div>
 </template>
 
@@ -10,42 +36,57 @@ import {
     createChart,
     IChartApi,
     ColorType,
-    CandlestickSeries
+    CandlestickSeries,
+    ISeriesApi,
+    SeriesType,
+    Time
 } from "lightweight-charts";
+import {
+    candlestickDataService,
+    Timeframe
+} from "@/charts/application/services/CandlestickDataService";
+import { CandlestickData } from "@/charts/infrastructure/raw_data/data";
+
+// Define the type expected by lightweight-charts
+interface ChartCandlestick {
+    time: Time;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+}
 
 @Options({
     components: {},
 })
 export default class HomeView extends Vue {
     private chart: IChartApi | null = null;
+    private candlestickSeries: ISeriesApi<"Candlestick"> | null = null;
+
+    // Current settings
+    private currentTimeframe = Timeframe.Minute1;
+    private currentRange = 'all';
+
+    // Available options
+    private availableTimeframes = [
+        Timeframe.Minute1,
+        Timeframe.Minute5,
+        Timeframe.Minute15,
+        Timeframe.Minute30,
+        Timeframe.Hour1,
+        Timeframe.Hour4,
+        Timeframe.Day1
+    ];
+
+    private timeRanges = [
+        { id: 'all', label: 'All Data' },
+        { id: '1d', label: '1 Day' },
+        { id: '4h', label: '4 Hours' },
+        { id: '1h', label: '1 Hour' }
+    ];
 
     mounted() {
-        // Log the version of lightweight-charts
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        console.log("Lightweight Charts version:", require('lightweight-charts/package.json').version);
-
         this.initChart();
-        console.log(this.chart);
-
-        // Hide the TradingView logo
-        this.hideTradingViewLogo();
-    }
-
-    private hideTradingViewLogo(): void {
-        // Function to hide the logo
-        const hideLogoElement = () => {
-            const logoElement = document.getElementById('tv-attr-logo');
-            if (logoElement) {
-                logoElement.style.display = 'none';
-                console.log('TradingView logo hidden');
-            } else {
-                // If the element doesn't exist yet, try again after a short delay
-                setTimeout(hideLogoElement, 100);
-            }
-        };
-
-        // Initial call
-        hideLogoElement();
     }
 
     private initChart(): void {
@@ -55,88 +96,111 @@ export default class HomeView extends Vue {
             return;
         }
 
-        // Create the chart instance with the new API
+        // Create chart - width is controlled by container CSS now
         this.chart = createChart(chartContainer, {
-            width: 800,
+            width: chartContainer.clientWidth,
             height: 400,
             layout: {
-                background: { type: ColorType.Solid, color: "#ffffff" },
-                textColor: "#333",
+                background: { type: ColorType.Solid, color: "#151924" },
+                textColor: "#d9d9d9",
             },
             grid: {
-                vertLines: { color: "#f0f0f0" },
-                horzLines: { color: "#f0f0f0" },
+                vertLines: { color: "#1e222d" },
+                horzLines: { color: "#1e222d" },
             },
             timeScale: {
                 timeVisible: true,
                 secondsVisible: false,
+                tickMarkFormatter: (time: number) => {
+                    const date = new Date(time * 1000);
+                    return date.getHours().toString().padStart(2, '0') + ':' +
+                        date.getMinutes().toString().padStart(2, '0');
+                },
             },
         });
 
         try {
-            // Use the modern approach with addSeries method
-            const candlestickSeries = this.chart.addSeries(CandlestickSeries, {
-                upColor: "#26a69a",
-                downColor: "#ef5350",
+            // Add candlestick series
+            this.candlestickSeries = this.chart.addSeries(CandlestickSeries, {
+                upColor: "#089981",
+                downColor: "#f23645",
                 borderVisible: false,
-                wickUpColor: "#26a69a",
-                wickDownColor: "#ef5350",
+                wickUpColor: "#089981",
+                wickDownColor: "#f23645",
             });
 
-            // Generate and set sample data
-            const data = this.generateSampleData();
-            candlestickSeries.setData(data);
+            // Initial data load
+            this.updateChartData();
 
-            // Fit the chart content
-            this.chart.timeScale().fitContent();
             console.log("Chart initialization successful!");
         } catch (error) {
             console.error("Chart initialization failed:", error);
-            console.log("Available chart methods:", Object.getOwnPropertyNames(Object.getPrototypeOf(this.chart)));
-        }
-    }
-
-    // Generate sample OHLC data
-    private generateSampleData() {
-        const data = [];
-        const baseDate = new Date("2023-01-01");
-        let lastClose = 100;
-
-        for (let i = 0; i < 30; i++) {
-            // Create some randomness for the prices
-            const volatility = 2;
-            const change = (Math.random() * 2 - 1) * volatility;
-            const open = lastClose;
-            const close = open + change;
-            const high = Math.max(open, close) + Math.random() * volatility;
-            const low = Math.min(open, close) - Math.random() * volatility;
-
-            // Calculate the date for this candle
-            const currentDate = new Date(baseDate);
-            currentDate.setDate(baseDate.getDate() + i);
-
-            // Format the date as YYYY-MM-DD (ISO string format that LightweightCharts accepts)
-            const timeStr = currentDate.toISOString().split('T')[0];
-
-            data.push({
-                time: timeStr, // Use string timestamp format 'YYYY-MM-DD'
-                open: parseFloat(open.toFixed(2)),
-                high: parseFloat(high.toFixed(2)),
-                low: parseFloat(low.toFixed(2)),
-                close: parseFloat(close.toFixed(2)),
-            });
-
-            lastClose = close;
         }
 
-        return data;
+        // Handle window resize
+        window.addEventListener('resize', this.handleResize);
     }
 
-    // Properly clean up the chart when component is destroyed
+    // Handle window resize
+    private handleResize = (): void => {
+        // Add a safety check to prevent errors when component is being unmounted
+        if (!this.$refs || !this.$refs.chartContainer) {
+            return;
+        }
+
+        if (this.chart) {
+            const container = this.$refs.chartContainer as HTMLElement;
+            this.chart.resize(container.clientWidth, 400);
+            this.chart.timeScale().fitContent();
+        }
+    };
+
+    // Change timeframe
+    public changeTimeframe(timeframe: Timeframe): void {
+        this.currentTimeframe = timeframe;
+        this.updateChartData();
+    }
+
+    // Change time range
+    public changeTimeRange(rangeId: string): void {
+        this.currentRange = rangeId;
+        this.updateChartData();
+    }
+
+    // Update chart data
+    private updateChartData(): void {
+        if (!this.candlestickSeries || !this.chart) return;
+
+        // Get data based on selected options
+        const rawData = candlestickDataService.getDataForRange(
+            this.currentRange as 'all' | '1d' | '4h' | '1h',
+            this.currentTimeframe
+        );
+
+        // Convert to the format expected by lightweight-charts
+        const chartData: ChartCandlestick[] = rawData.map(item => ({
+            time: item.time as Time,
+            open: item.open,
+            high: item.high,
+            low: item.low,
+            close: item.close
+        }));
+
+        // Update chart
+        this.candlestickSeries.setData(chartData);
+        this.chart.timeScale().fitContent();
+    }
+
+    // Clean up
     beforeUnmount() {
+        // Make sure to remove event listener first to avoid any potential calls after cleanup
+        window.removeEventListener('resize', this.handleResize);
+
+        // Then clean up the chart
         if (this.chart) {
             this.chart.remove();
             this.chart = null;
+            this.candlestickSeries = null;
         }
     }
 }
@@ -147,16 +211,64 @@ export default class HomeView extends Vue {
     width: 100%;
     height: 100vh;
     display: flex;
+    flex-direction: column;
+    padding: 20px;
+    background-color: #0e1217;
+    color: #d9d9d9;
+}
+
+.chart-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 16px;
+
+    .timeframe-selector, .time-range-selector {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        span {
+            font-size: 14px;
+            color: #758696;
+        }
+    }
+}
+
+button {
+    padding: 6px 12px;
+    background-color: #1e222d;
+    color: #d9d9d9;
+    border: 1px solid #2a2e39;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s ease;
+
+    &:hover {
+        background-color: #2a2e39;
+    }
+
+    &.active {
+        background-color: #2962ff;
+        border-color: #2962ff;
+        color: white;
+    }
+}
+
+.chart-wrapper {
+    display: flex;
     justify-content: center;
     align-items: center;
-    padding: 0;
-    margin: 0;
+    flex: 1;
+    width: 100%;
 }
 
 .chart-container {
-    width: 800px;
-    height: 400px;
-    border: 1px solid #ddd;
+    width: 60%;
+    min-height: 400px;
+    border: 1px solid #2a2e39;
     border-radius: 4px;
+    background-color: #151924;
 }
 </style>
