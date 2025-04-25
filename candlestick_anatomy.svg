@@ -1,0 +1,84 @@
+<svg viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg">
+    <!-- Background -->
+    <rect width="800" height="600" fill="#f8f9fa" rx="10" ry="10"/>
+
+    <!-- Title -->
+    <text x="400" y="40" text-anchor="middle" fill="#333" font-family="Arial" font-size="24" font-weight="bold">Candlestick Anatomy and Order Relationship</text>
+
+    <!-- Divider -->
+    <line x1="400" y1="80" x2="400" y2="550" stroke="#ccc" stroke-width="1" stroke-dasharray="5,5"/>
+
+    <!-- Bullish Candle Section -->
+    <text x="200" y="90" text-anchor="middle" fill="#333" font-family="Arial" font-size="18" font-weight="bold">Bullish Candle (Close > Open)</text>
+
+    <!-- Bullish candle -->
+    <line x1="200" y1="130" x2="200" y2="170" stroke="#000" stroke-width="2"/> <!-- Upper wick -->
+    <rect x="185" y="170" width="30" height="100" fill="#32CD32" stroke="#000" stroke-width="2"/> <!-- Body -->
+    <line x1="200" y1="270" x2="200" y2="310" stroke="#000" stroke-width="2"/> <!-- Lower wick -->
+
+    <!-- Labels for bullish candle -->
+    <text x="200" y="130" text-anchor="middle" dx="70" fill="#333" font-family="Arial" font-size="16" font-weight="bold">High</text>
+    <rect x="130" y="135" width="220" height="25" fill="#f8f9fa" fill-opacity="0.8" rx="5" ry="5"/>
+    <text x="240" y="155" text-anchor="start" fill="#333" font-family="Arial" font-size="12">Highest price traded in period</text>
+
+    <text x="200" y="170" text-anchor="middle" dx="-70" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Open</text>
+    <rect x="70" y="175" width="220" height="25" fill="#f8f9fa" fill-opacity="0.8" rx="5" ry="5"/>
+    <text x="80" y="195" text-anchor="start" fill="#333" font-family="Arial" font-size="12">First trade price in the period</text>
+
+    <text x="200" y="270" text-anchor="middle" dx="70" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Close</text>
+    <rect x="130" y="275" width="220" height="25" fill="#f8f9fa" fill-opacity="0.8" rx="5" ry="5"/>
+    <text x="240" y="295" text-anchor="start" fill="#333" font-family="Arial" font-size="12">Last trade price in the period</text>
+
+    <text x="200" y="310" text-anchor="middle" dx="-70" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Low</text>
+    <rect x="70" y="315" width="220" height="25" fill="#f8f9fa" fill-opacity="0.8" rx="5" ry="5"/>
+    <text x="80" y="335" text-anchor="start" fill="#333" font-family="Arial" font-size="12">Lowest price traded in period</text>
+
+    <!-- Order relationship descriptions for bullish -->
+    <text x="200" y="370" text-anchor="middle" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Order Relationships:</text>
+
+    <text x="200" y="400" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">High: Maximum buying pressure point</text>
+    <text x="200" y="425" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Open: Initial price agreement</text>
+    <text x="200" y="450" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Close: Final price agreement (higher)</text>
+    <text x="200" y="475" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Low: Maximum selling pressure point</text>
+    <text x="200" y="500" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Body: Range where buyers won</text>
+    <text x="200" y="525" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Green color: Buying pressure dominated</text>
+
+    <!-- Bearish Candle Section -->
+    <text x="600" y="90" text-anchor="middle" fill="#333" font-family="Arial" font-size="18" font-weight="bold">Bearish Candle (Open > Close)</text>
+
+    <!-- Bearish candle -->
+    <line x1="600" y1="130" x2="600" y2="170" stroke="#000" stroke-width="2"/> <!-- Upper wick -->
+    <rect x="585" y="170" width="30" height="100" fill="#FF4136" stroke="#000" stroke-width="2"/> <!-- Body -->
+    <line x1="600" y1="270" x2="600" y2="310" stroke="#000" stroke-width="2"/> <!-- Lower wick -->
+
+    <!-- Labels for bearish candle -->
+    <text x="600" y="130" text-anchor="middle" dx="70" fill="#333" font-family="Arial" font-size="16" font-weight="bold">High</text>
+    <rect x="530" y="135" width="220" height="25" fill="#f8f9fa" fill-opacity="0.8" rx="5" ry="5"/>
+    <text x="640" y="155" text-anchor="start" fill="#333" font-family="Arial" font-size="12">Highest price traded in period</text>
+
+    <text x="600" y="170" text-anchor="middle" dx="-70" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Open</text>
+    <rect x="470" y="175" width="220" height="25" fill="#f8f9fa" fill-opacity="0.8" rx="5" ry="5"/>
+    <text x="480" y="195" text-anchor="start" fill="#333" font-family="Arial" font-size="12">First trade price in the period</text>
+
+    <text x="600" y="270" text-anchor="middle" dx="70" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Close</text>
+    <rect x="530" y="275" width="220" height="25" fill="#f8f9fa" fill-opacity="0.8" rx="5" ry="5"/>
+    <text x="640" y="295" text-anchor="start" fill="#333" font-family="Arial" font-size="12">Last trade price in the period</text>
+
+    <text x="600" y="310" text-anchor="middle" dx="-70" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Low</text>
+    <rect x="470" y="315" width="220" height="25" fill="#f8f9fa" fill-opacity="0.8" rx="5" ry="5"/>
+    <text x="480" y="335" text-anchor="start" fill="#333" font-family="Arial" font-size="12">Lowest price traded in period</text>
+
+    <!-- Order relationship descriptions for bearish -->
+    <text x="600" y="370" text-anchor="middle" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Order Relationships:</text>
+
+    <text x="600" y="400" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">High: Maximum buying pressure point</text>
+    <text x="600" y="425" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Open: Initial price agreement</text>
+    <text x="600" y="450" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Close: Final price agreement (lower)</text>
+    <text x="600" y="475" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Low: Maximum selling pressure point</text>
+    <text x="600" y="500" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Body: Range where sellers won</text>
+    <text x="600" y="525" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Red color: Selling pressure dominated</text>
+
+    <!-- Volume Section -->
+    <text x="400" y="560" text-anchor="middle" fill="#333" font-family="Arial" font-size="16" font-weight="bold">Volume: Number of shares/contracts traded</text>
+    <text x="400" y="580" text-anchor="middle" fill="#333" font-family="Arial" font-size="14">Higher volume = stronger conviction behind the price movement</text>
+</svg>

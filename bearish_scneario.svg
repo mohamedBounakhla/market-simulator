@@ -1,0 +1,150 @@
+<svg viewBox="0 0 700 400" xmlns="http://www.w3.org/2000/svg">
+    <!-- Background -->
+    <rect width="700" height="400" fill="#f9f9f9"/>
+
+    <!-- Title -->
+    <text x="350" y="25" font-family="Arial" font-size="18" font-weight="bold" text-anchor="middle">Bearish Market Scenario</text>
+
+    <!-- Labels for sections -->
+    <text x="175" y="50" font-family="Arial" font-size="14" font-weight="bold" text-anchor="middle">Initial Order Book</text>
+    <text x="525" y="50" font-family="Arial" font-size="14" font-weight="bold" text-anchor="middle">Remaining Order Book</text>
+
+    <!-- Initial Order Book -->
+    <g transform="translate(50, 70)">
+        <!-- Buy Orders - Highest to Lowest -->
+        <rect x="0" y="0" width="125" height="180" fill="#f0f0f0" stroke="#ccc"/>
+        <text x="62.5" y="15" font-family="Arial" font-size="12" font-weight="bold" text-anchor="middle">Buy Orders</text>
+
+        <rect x="12.5" y="25" width="100" height="20" fill="#90ee90" stroke="#333" stroke-width="1.5"/>
+        <text x="62.5" y="39" font-family="Arial" font-size="11" text-anchor="middle">Price: 5</text>
+
+        <rect x="12.5" y="50" width="100" height="20" fill="#90ee90" stroke="#333" stroke-width="1.5"/>
+        <text x="62.5" y="64" font-family="Arial" font-size="11" text-anchor="middle">Price: 4</text>
+
+        <rect x="12.5" y="75" width="100" height="20" fill="#90ee90" stroke="#333"/>
+        <text x="62.5" y="89" font-family="Arial" font-size="11" text-anchor="middle">Price: 3</text>
+
+        <rect x="12.5" y="100" width="100" height="20" fill="#90ee90" stroke="#333"/>
+        <text x="62.5" y="114" font-family="Arial" font-size="11" text-anchor="middle">Price: 2</text>
+
+        <rect x="12.5" y="125" width="100" height="20" fill="#90ee90" stroke="#333"/>
+        <text x="62.5" y="139" font-family="Arial" font-size="11" text-anchor="middle">Price: 1</text>
+
+        <!-- Sell Orders - Lowest to Highest -->
+        <rect x="150" y="0" width="125" height="180" fill="#f0f0f0" stroke="#ccc"/>
+        <text x="212.5" y="15" font-family="Arial" font-size="12" font-weight="bold" text-anchor="middle">Sell Orders</text>
+
+        <rect x="162.5" y="25" width="100" height="20" fill="#ffb6c1" stroke="#333" stroke-width="1.5"/>
+        <text x="212.5" y="39" font-family="Arial" font-size="11" text-anchor="middle">Price: 4</text>
+
+        <rect x="162.5" y="50" width="100" height="20" fill="#ffb6c1" stroke="#333" stroke-width="1.5"/>
+        <text x="212.5" y="64" font-family="Arial" font-size="11" text-anchor="middle">Price: 5</text>
+
+        <rect x="162.5" y="75" width="100" height="20" fill="#ffb6c1" stroke="#333"/>
+        <text x="212.5" y="89" font-family="Arial" font-size="11" text-anchor="middle">Price: 6</text>
+
+        <rect x="162.5" y="100" width="100" height="20" fill="#ffb6c1" stroke="#333"/>
+        <text x="212.5" y="114" font-family="Arial" font-size="11" text-anchor="middle">Price: 7</text>
+
+        <rect x="162.5" y="125" width="100" height="20" fill="#ffb6c1" stroke="#333"/>
+        <text x="212.5" y="139" font-family="Arial" font-size="11" text-anchor="middle">Price: 8</text>
+    </g>
+
+    <!-- Matching Transactions -->
+    <g>
+        <!-- Buy @ 5 matches Sell @ 5 -->
+        <line x1="162.5" y1="110" x2="212.5" y2="110" stroke="#000" stroke-width="1.5" stroke-dasharray="3,3"/>
+        <polygon points="212.5,110 207.5,112.5 207.5,107.5" fill="#000"/>
+        <text x="188" y="102" font-family="Arial" font-size="9" text-anchor="middle">Buy @ 5 matches Sell @ 5</text>
+
+        <!-- Buy @ 4 matches Sell @ 4 -->
+        <line x1="162.5" y1="135" x2="212.5" y2="95" stroke="#000" stroke-width="1.5" stroke-dasharray="3,3"/>
+        <polygon points="212.5,95 207.5,97.5 207.5,92.5" fill="#000"/>
+        <text x="188" y="145" font-family="Arial" font-size="9" text-anchor="middle">Buy @ 4 matches Sell @ 4</text>
+    </g>
+
+    <!-- Transactions Box -->
+    <g>
+        <rect x="285" y="105" width="80" height="50" fill="#e6e6fa" stroke="#333" rx="3"/>
+        <text x="325" y="120" font-family="Arial" font-size="10" font-weight="bold" text-anchor="middle">Transactions</text>
+        <text x="325" y="135" font-family="Arial" font-size="9" text-anchor="middle">Opening: 5</text>
+        <text x="325" y="150" font-family="Arial" font-size="9" text-anchor="middle">Closing: 4</text>
+    </g>
+
+    <!-- Remaining Order Book -->
+    <g transform="translate(400, 70)">
+        <!-- Buy Orders -->
+        <rect x="0" y="0" width="125" height="180" fill="#f0f0f0" stroke="#ccc"/>
+        <text x="62.5" y="15" font-family="Arial" font-size="12" font-weight="bold" text-anchor="middle">Buy Orders</text>
+
+        <rect x="12.5" y="75" width="100" height="20" fill="#90ee90" stroke="#333"/>
+        <text x="62.5" y="89" font-family="Arial" font-size="11" text-anchor="middle">Price: 3</text>
+
+        <rect x="12.5" y="100" width="100" height="20" fill="#90ee90" stroke="#333"/>
+        <text x="62.5" y="114" font-family="Arial" font-size="11" text-anchor="middle">Price: 2</text>
+
+        <rect x="12.5" y="125" width="100" height="20" fill="#90ee90" stroke="#333"/>
+        <text x="62.5" y="139" font-family="Arial" font-size="11" text-anchor="middle">Price: 1</text>
+
+        <!-- Sell Orders -->
+        <rect x="150" y="0" width="125" height="180" fill="#f0f0f0" stroke="#ccc"/>
+        <text x="212.5" y="15" font-family="Arial" font-size="12" font-weight="bold" text-anchor="middle">Sell Orders</text>
+
+        <rect x="162.5" y="75" width="100" height="20" fill="#ffb6c1" stroke="#333"/>
+        <text x="212.5" y="89" font-family="Arial" font-size="11" text-anchor="middle">Price: 6</text>
+
+        <rect x="162.5" y="100" width="100" height="20" fill="#ffb6c1" stroke="#333"/>
+        <text x="212.5" y="114" font-family="Arial" font-size="11" text-anchor="middle">Price: 7</text>
+
+        <rect x="162.5" y="125" width="100" height="20" fill="#ffb6c1" stroke="#333"/>
+        <text x="212.5" y="139" font-family="Arial" font-size="11" text-anchor="middle">Price: 8</text>
+    </g>
+
+    <!-- Price Chart -->
+    <g transform="translate(175, 290)">
+        <text x="125" y="-15" font-family="Arial" font-size="12" font-weight="bold" text-anchor="middle">Price Movement (Bearish)</text>
+
+        <!-- Axes -->
+        <line x1="0" y1="0" x2="250" y2="0" stroke="#333" stroke-width="1.5"/>
+        <line x1="0" y1="-80" x2="0" y2="0" stroke="#333" stroke-width="1.5"/>
+
+        <!-- Axis Labels -->
+        <text x="125" y="15" font-family="Arial" font-size="10" text-anchor="middle">Time</text>
+        <text x="-7" y="-40" font-family="Arial" font-size="10" text-anchor="middle" transform="rotate(-90, -7, -40)">Price</text>
+
+        <!-- Price Scale -->
+        <line x1="-3" y1="-70" x2="3" y2="-70" stroke="#333" stroke-width="1"/>
+        <text x="-7" y="-70" font-family="Arial" font-size="8" text-anchor="end">5</text>
+
+        <line x1="-3" y1="-56" x2="3" y2="-56" stroke="#333" stroke-width="1"/>
+        <text x="-7" y="-56" font-family="Arial" font-size="8" text-anchor="end">4</text>
+
+        <line x1="-3" y1="-42" x2="3" y2="-42" stroke="#333" stroke-width="1"/>
+        <text x="-7" y="-42" font-family="Arial" font-size="8" text-anchor="end">3</text>
+
+        <line x1="-3" y1="-28" x2="3" y2="-28" stroke="#333" stroke-width="1"/>
+        <text x="-7" y="-28" font-family="Arial" font-size="8" text-anchor="end">2</text>
+
+        <line x1="-3" y1="-14" x2="3" y2="-14" stroke="#333" stroke-width="1"/>
+        <text x="-7" y="-14" font-family="Arial" font-size="8" text-anchor="end">1</text>
+
+        <!-- Price Points and Labels -->
+        <circle cx="60" cy="-70" r="3" fill="#ff4500"/>
+        <text x="60" y="-78" font-family="Arial" font-size="8" text-anchor="middle">Open (5)</text>
+
+        <circle cx="190" cy="-56" r="3" fill="#ff4500"/>
+        <text x="190" y="-45" font-family="Arial" font-size="8" text-anchor="middle">Close (4)</text>
+
+        <!-- Price Line -->
+        <line x1="60" y1="-70" x2="190" y2="-56" stroke="#ff4500" stroke-width="2"/>
+
+        <!-- Downward Arrow -->
+        <line x1="125" y1="-35" x2="125" y2="-20" stroke="#ff4500" stroke-width="1.5"/>
+        <polygon points="125,-20 122,-25 128,-25" fill="#ff4500"/>
+
+        <!-- Bear Icon -->
+        <g transform="translate(210, -30)">
+            <text x="0" y="10" font-family="Arial" font-size="12" font-weight="bold">🐻 Bearish</text>
+        </g>
+    </g>
+</svg>
