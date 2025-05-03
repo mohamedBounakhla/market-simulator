@@ -1,163 +1,228 @@
 // charts/application/services/CandlestickDataService.ts
 
-import { data, CandlestickData } from '../../infrastructure/raw_data/data';
+import { ohlcApiClient } from '../../infrastructure/api/OhlcApiClient';
+import { ChartCandlestick } from '../../domain/models/Candlestick';
+import { Time } from 'lightweight-charts';
 
 /**
- * Available timeframes for chart data
- */
-export enum Timeframe {
-  Minute1 = '1m',
-  Minute5 = '5m',
-  Minute15 = '15m',
-  Minute30 = '30m',
-  Hour1 = '1h',
-  Hour4 = '4h',
-  Day1 = '1d'
-}
-
-/**
- * Service for accessing and aggregating candlestick data
+ * Service for accessing and processing candlestick data from the API
  */
 export class CandlestickDataService {
-  /**
-   * Get all raw minute data
-   */
-  public getAllData(): CandlestickData[] {
-    return data;
-  }
+  // Cache for symbols and intervals
+  private availableSymbolsCache: string[] | null = null;
+  private availableIntervalsCache: Map<string, string[]> = new Map();
+  // Cache for candlestick data to prevent losing data on change
+  private candlestickCache: Map<string, ChartCandlestick[]> = new Map();
 
   /**
-   * Get data for a specific timeframe
+   * Get available symbols
    */
-  public getDataByTimeframe(timeframe: Timeframe): CandlestickData[] {
-    if (timeframe === Timeframe.Minute1) {
-      return data;
+  public async getAvailableSymbols(): Promise<string[]> {
+    // Use cached data if available
+    if (this.availableSymbolsCache) {
+      return [...this.availableSymbolsCache];
     }
 
-    return this.aggregateData(data, timeframe);
+    try {
+      const symbols = await ohlcApiClient.getAvailableSymbols();
+      this.availableSymbolsCache = symbols;
+      return symbols;
+    } catch (error) {
+      console.error('Failed to fetch available symbols:', error);
+      return ['BTC-USD']; // Fallback to a default symbol
+    }
   }
 
   /**
-   * Get data for a specific time range
+   * Get available intervals for a symbol
    */
-  public getDataForRange(
-    range: 'all' | '1d' | '4h' | '1h',
-    timeframe: Timeframe = Timeframe.Minute1
-  ): CandlestickData[] {
-    // Get current time reference (most recent data point)
-    const lastPoint = data[data.length - 1];
-    const lastTime = new Date(lastPoint.time * 1000); // Convert to Date
+  public async getAvailableIntervals(symbol: string): Promise<string[]> {
+    // Use cached data if available
+    if (this.availableIntervalsCache.has(symbol)) {
+      const intervals = this.availableIntervalsCache.get(symbol);
+      if (intervals) {
+        return [...intervals];
+      }
+    }
 
-    // Calculate start time based on range
-    let startTime: Date;
+    try {
+      const intervals = await ohlcApiClient.getAvailableIntervals(symbol);
+      this.availableIntervalsCache.set(symbol, intervals);
+      return intervals;
+    } catch (error) {
+      console.error(`Failed to fetch available intervals for ${symbol}:`, error);
+      // Fallback to common intervals
+      return ['5m', '15m', '1h', '1d'];
+    }
+  }
+
+  /**
+   * Get data for a specific symbol, timeframe and time range
+   */
+  public async getDataForRange(
+    symbol: string,
+    interval: string,
+    range: 'all' | '1d' | '4h' | '1h' = 'all'
+  ): Promise<ChartCandlestick[]> {
+    // Validate inputs
+    if (!symbol) {
+      console.error('Symbol is required for getDataForRange');
+      return [];
+    }
+    
+    if (!interval) {
+      console.error('Interval is required for getDataForRange');
+      return [];
+    }
+    
+    // Validate range parameter
+    const validRanges = ['all', '1d', '4h', '1h'];
+    if (!validRanges.includes(range)) {
+      console.error(`Invalid range: ${range}. Using default 'all' instead.`);
+      range = 'all';
+    }
+    
+    // Create a cache key
+    const cacheKey = `${symbol}-${interval}-${range}`;
+    
+    // Check if we have cached data
+    if (this.candlestickCache.has(cacheKey)) {
+      const cachedData = this.candlestickCache.get(cacheKey);
+      if (cachedData) {
+        return [...cachedData];
+      }
+    }
+    
+    // Calculate time range based on the selected range option
+    const endTime = Date.now();
+    let startTime: number;
 
     switch (range) {
       case '1h':
-        startTime = new Date(lastTime);
-        startTime.setHours(lastTime.getHours() - 1);
+        startTime = endTime - 60 * 60 * 1000; // 1 hour ago
         break;
       case '4h':
-        startTime = new Date(lastTime);
-        startTime.setHours(lastTime.getHours() - 4);
+        startTime = endTime - 4 * 60 * 60 * 1000; // 4 hours ago
         break;
       case '1d':
-        startTime = new Date(lastTime);
-        startTime.setDate(lastTime.getDate() - 1);
+        startTime = endTime - 24 * 60 * 60 * 1000; // 1 day ago
         break;
       default:
-        // Return all data
-        return this.getDataByTimeframe(timeframe);
+        // For 'all', use a reasonable default (e.g., 1 week)
+        startTime = endTime - 7 * 24 * 60 * 60 * 1000; // 1 week ago
+        break;
     }
 
-    // Filter data within range
-    const startTimeMs = startTime.getTime();
-    const filteredData = data.filter(item =>
-      (item.time * 1000) >= startTimeMs
-    );
-
-    // Aggregate if needed
-    if (timeframe === Timeframe.Minute1) {
-      return filteredData;
-    }
-
-    return this.aggregateData(filteredData, timeframe);
-  }
-
-  /**
-   * Aggregate data to the specified timeframe
-   */
-  private aggregateData(
-    sourceData: CandlestickData[],
-    timeframe: Timeframe
-  ): CandlestickData[] {
-    if (!sourceData.length) return [];
-
-    // Determine the grouping interval in minutes
-    const intervalMinutes = this.getIntervalMinutes(timeframe);
-
-    // Group data by time buckets
-    const buckets = new Map<number, CandlestickData[]>();
-
-    sourceData.forEach(item => {
-      // Calculate the bucket timestamp
-      const itemDate = new Date(item.time * 1000);
-      const bucketDate = new Date(itemDate);
-
-      // Normalize to the interval
-      const totalMinutes = bucketDate.getHours() * 60 + bucketDate.getMinutes();
-      const normalizedMinutes = Math.floor(totalMinutes / intervalMinutes) * intervalMinutes;
-
-      bucketDate.setHours(0, 0, 0, 0); // Reset to start of day
-      bucketDate.setMinutes(normalizedMinutes); // Set to the normalized time
-
-      const bucketTime = Math.floor(bucketDate.getTime() / 1000);
-
-      // Add to bucket
-      if (!buckets.has(bucketTime)) {
-        buckets.set(bucketTime, []);
+    try {
+      // Fetch data from API
+      const apiData = await ohlcApiClient.getCandlesticks(symbol, interval, startTime, endTime);
+      
+      if (!apiData || apiData.length === 0) {
+        console.warn(`No data returned for ${symbol}/${interval} in the specified time range`);
+        return [];
       }
-      buckets.get(bucketTime)?.push(item);
-    });
 
-    // Create aggregated candles
-    const result: CandlestickData[] = [];
-
-    buckets.forEach((items, bucketTime) => {
-      if (!items.length) return;
-
-      const open = items[0].open;
-      const high = Math.max(...items.map(i => i.high));
-      const low = Math.min(...items.map(i => i.low));
-      const close = items[items.length - 1].close;
-      const volume = items.reduce((sum, item) => sum + (item.volume || 0), 0);
-
-      result.push({
-        time: bucketTime,
-        open,
-        high,
-        low,
-        close,
-        volume
-      });
-    });
-
-    // Sort by time
-    return result.sort((a, b) => a.time - b.time);
+      // Convert API data to chart-ready format
+      const chartData = apiData.map(candle => ({
+        // Convert timestamp from milliseconds to seconds for the chart
+        time: Math.floor(candle.timestamp / 1000) as Time,
+        open: candle.open || 0, // Default to 0 if null
+        high: candle.high || 0,
+        low: candle.low || 0,
+        close: candle.close || 0,
+        volume: candle.volume
+      }));
+      
+      // Cache the data
+      this.candlestickCache.set(cacheKey, chartData);
+      
+      return chartData;
+    } catch (error) {
+      console.error(`Failed to fetch candlestick data for ${symbol}/${interval}:`, error);
+      return [];
+    }
   }
 
   /**
-   * Convert timeframe to minutes
+   * Get the latest candlestick for a specific symbol and interval
    */
-  private getIntervalMinutes(timeframe: Timeframe): number {
-    switch (timeframe) {
-      case Timeframe.Minute5: return 5;
-      case Timeframe.Minute15: return 15;
-      case Timeframe.Minute30: return 30;
-      case Timeframe.Hour1: return 60;
-      case Timeframe.Hour4: return 240;
-      case Timeframe.Day1: return 1440;
-      default: return 1;
+  public async getLatestCandlestick(
+    symbol: string,
+    interval: string
+  ): Promise<ChartCandlestick | null> {
+    try {
+      const latestCandle = await ohlcApiClient.getLatestCandlestick(symbol, interval);
+      
+      if (!latestCandle) {
+        return null;
+      }
+      
+      const chartCandle = {
+        time: Math.floor(latestCandle.timestamp / 1000) as Time,
+        open: latestCandle.open || 0,
+        high: latestCandle.high || 0,
+        low: latestCandle.low || 0,
+        close: latestCandle.close || 0,
+        volume: latestCandle.volume
+      };
+      
+      // Update cache with the latest candle
+      const cacheKeys = Array.from(this.candlestickCache.keys())
+        .filter(key => key.startsWith(`${symbol}-${interval}`));
+      
+      for (const key of cacheKeys) {
+        const cachedData = this.candlestickCache.get(key);
+        if (cachedData) {
+          // Check if we already have this candle (by time)
+          const existingIndex = cachedData.findIndex(c => c.time === chartCandle.time);
+          
+          if (existingIndex >= 0) {
+            // Update existing candle
+            cachedData[existingIndex] = chartCandle;
+          } else {
+            // Add new candle
+            cachedData.push(chartCandle);
+          }
+        }
+      }
+      
+      return chartCandle;
+    } catch (error) {
+      console.error(`Failed to fetch latest candlestick for ${symbol}/${interval}:`, error);
+      return null;
     }
+  }
+  
+  /**
+   * Clear cached data for a specific symbol and interval
+   */
+  public clearCache(symbol?: string, interval?: string): void {
+    if (!symbol && !interval) {
+      // Clear all cache
+      this.candlestickCache.clear();
+      return;
+    }
+    
+    // Clear specific cache entries
+    const keysToRemove: string[] = [];
+    
+    for (const key of this.candlestickCache.keys()) {
+      if (symbol && interval) {
+        if (key.startsWith(`${symbol}-${interval}`)) {
+          keysToRemove.push(key);
+        }
+      } else if (symbol) {
+        if (key.startsWith(`${symbol}-`)) {
+          keysToRemove.push(key);
+        }
+      } else if (interval) {
+        if (key.includes(`-${interval}-`)) {
+          keysToRemove.push(key);
+        }
+      }
+    }
+    
+    keysToRemove.forEach(key => this.candlestickCache.delete(key));
   }
 }
 
