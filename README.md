@@ -33,7 +33,7 @@ yarn install
 By default, the application connects to http://localhost:3000/api/ohlc. If your ms-back API is running on a different URL, update the `baseUrl` in:
 
 ```
-src/charts/infrastructure/api/OhlcApiClient.ts
+src/charts/infrastructure/api/MarketApiClient.ts
 ```
 
 ### 3. Start the development server
@@ -72,7 +72,7 @@ src/
   ├── charts/                      # Chart-related code
   │   ├── application/
   │   │   └── services/
-  │   │       └── CandlestickDataService.ts  # Service for fetching and processing data
+  │   │       └── MarketDataService.ts  # Service for fetching and processing data
   │   │
   │   ├── domain/
   │   │   └── models/
@@ -80,7 +80,7 @@ src/
   │   │
   │   ├── infrastructure/
   │   │   └── api/
-  │   │       └── OhlcApiClient.ts # API client for ms-back
+  │   │       └── MarketApiClient.ts # API client for ms-back
   │   │
   │   └── ui/
   │       └── components/          # Reusable UI components
@@ -116,7 +116,7 @@ Components are structured to be independent and reusable, following these princi
 
 The application now includes a robust caching mechanism to prevent data loss when changing symbols or timeframes:
 
-- Available symbols and intervals are cached in the CandlestickDataService
+- Available symbols and intervals are cached in the MarketDataService
 - Candlestick data is cached using symbol-interval-range keys
 - Real-time updates maintain the cache consistency
 - The cache ensures data persists during UI navigation
