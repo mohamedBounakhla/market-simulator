@@ -15,62 +15,62 @@ export class BotService {
   private updateCallbacks: Set<(bots: BotStatusDTO[]) => void> = new Set();
 
   /**
-   * Bot presets for quick deployment
+   * Bot presets for quick deployment - Updated with competitive strategy
    */
   public readonly presets: BotPreset[] = [
     {
-      name: 'Conservative Momentum',
-      description: 'Follows trends with small positions',
+      name: 'Smart Competitive',
+      description: 'Intelligent market competition strategy',
       config: {
-        botName: 'Conservative Momentum Bot',
-        initialCash: 10000,
-        strategy: 'momentum',
+        botName: 'Smart Competitive Bot',
+        initialCash: 25000,
+        strategy: 'competitive',
         symbolCode: 'BTC',
-        maxOrderSize: 0.05,
+        maxOrderSize: 0.2,
+        minOrderSize: 0.02,
+        riskTolerance: 0.5,
+        autoStart: true
+      }
+    },
+    {
+      name: 'Aggressive Competitive',
+      description: 'High-frequency competitive trading',
+      config: {
+        botName: 'Aggressive Competitive Bot',
+        initialCash: 50000,
+        strategy: 'competitive',
+        symbolCode: 'BTC',
+        maxOrderSize: 0.5,
+        minOrderSize: 0.05,
+        riskTolerance: 0.7,
+        autoStart: true
+      }
+    },
+    {
+      name: 'Conservative Competitive',
+      description: 'Careful competitive positioning',
+      config: {
+        botName: 'Conservative Competitive Bot',
+        initialCash: 15000,
+        strategy: 'competitive',
+        symbolCode: 'BTC',
+        maxOrderSize: 0.1,
         minOrderSize: 0.01,
         riskTolerance: 0.3,
         autoStart: true
       }
     },
     {
-      name: 'Aggressive Momentum',
-      description: 'High-risk momentum trading',
+      name: 'Balanced Competitive',
+      description: 'Balanced competitive approach',
       config: {
-        botName: 'Aggressive Momentum Bot',
-        initialCash: 50000,
-        strategy: 'momentum',
+        botName: 'Balanced Competitive Bot',
+        initialCash: 30000,
+        strategy: 'competitive',
         symbolCode: 'BTC',
-        maxOrderSize: 0.5,
-        minOrderSize: 0.1,
-        riskTolerance: 0.8,
-        autoStart: true
-      }
-    },
-    {
-      name: 'Random Chaos',
-      description: 'Random trades for market activity',
-      config: {
-        botName: 'Chaos Bot',
-        initialCash: 20000,
-        strategy: 'random',
-        symbolCode: 'BTC',
-        maxOrderSize: 0.2,
-        minOrderSize: 0.01,
+        maxOrderSize: 0.3,
+        minOrderSize: 0.03,
         riskTolerance: 0.5,
-        autoStart: true
-      }
-    },
-    {
-      name: 'Market Maker',
-      description: 'Creates buy/sell walls',
-      config: {
-        botName: 'Market Maker Bot',
-        initialCash: 100000,
-        strategy: 'momentum',
-        symbolCode: 'BTC',
-        maxOrderSize: 1.0,
-        minOrderSize: 0.1,
-        riskTolerance: 0.4,
         autoStart: true
       }
     }
@@ -306,17 +306,49 @@ export class BotService {
   }
 
   /**
-   * Create market maker swarm
+   * Deploy competitive swarm
+   */
+  public async deployCompetitiveSwarm(): Promise<void> {
+    const configs: BotConfig[] = [];
+
+    // Create 5 competitive bots with different risk profiles
+    const riskProfiles = [
+      { name: 'Ultra Competitive', cash: 40000, risk: 0.8, maxOrder: 0.4 },
+      { name: 'High Competitive', cash: 35000, risk: 0.6, maxOrder: 0.3 },
+      { name: 'Mid Competitive', cash: 30000, risk: 0.5, maxOrder: 0.25 },
+      { name: 'Low Competitive', cash: 25000, risk: 0.4, maxOrder: 0.2 },
+      { name: 'Safe Competitive', cash: 20000, risk: 0.3, maxOrder: 0.15 }
+    ];
+
+    for (let i = 0; i < riskProfiles.length; i++) {
+      const profile = riskProfiles[i];
+      configs.push({
+        botName: `${profile.name} Bot ${i + 1}`,
+        initialCash: profile.cash,
+        strategy: 'competitive',
+        symbolCode: 'BTC',
+        maxOrderSize: profile.maxOrder,
+        minOrderSize: 0.01,
+        riskTolerance: profile.risk,
+        autoStart: true
+      });
+    }
+
+    await this.createBotSwarm(configs);
+  }
+
+  /**
+   * Create market maker swarm (using competitive strategy)
    */
   public async deployMarketMakerSwarm(): Promise<void> {
     const configs: BotConfig[] = [];
 
-    // Create 5 momentum bots with different parameters
+    // Create 5 competitive bots configured as market makers
     for (let i = 0; i < 5; i++) {
       configs.push({
         botName: `Market Maker ${i + 1}`,
         initialCash: 20000 + (i * 10000),
-        strategy: 'momentum',
+        strategy: 'competitive',
         symbolCode: 'BTC',
         maxOrderSize: 0.1 + (i * 0.1),
         minOrderSize: 0.01,
@@ -329,21 +361,21 @@ export class BotService {
   }
 
   /**
-   * Create chaos swarm for high activity
+   * Create chaos swarm (using competitive strategy with random-like behavior)
    */
   public async deployChaosSwarm(): Promise<void> {
     const configs: BotConfig[] = [];
 
-    // Create 10 random bots
+    // Create 10 competitive bots with high risk for chaos-like behavior
     for (let i = 0; i < 10; i++) {
       configs.push({
         botName: `Chaos Bot ${i + 1}`,
         initialCash: 10000,
-        strategy: 'random',
+        strategy: 'competitive',
         symbolCode: 'BTC',
         maxOrderSize: 0.05,
         minOrderSize: 0.01,
-        riskTolerance: Math.random(),
+        riskTolerance: 0.7 + (Math.random() * 0.3), // 70-100% risk
         autoStart: true
       });
     }

@@ -5,7 +5,7 @@ import { apiV1Client } from '@/modules/shared/HttpClient';
 export interface BotConfig {
   botName: string;
   initialCash: number;
-  strategy: 'random' | 'momentum';
+  strategy: 'random' | 'momentum' | 'competitive';
   symbolCode: string;
   maxOrderSize: number;
   minOrderSize: number;
