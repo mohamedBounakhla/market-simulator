@@ -1,843 +1,718 @@
 <template>
     <div class="bot-dashboard">
-        <!-- Header with Statistics -->
+        <!-- Header -->
         <div class="dashboard-header">
-            <h2>Bot Trading Management</h2>
-            <div class="stats-row">
-                <div class="stat-card">
-                    <span class="stat-label">Total Bots</span>
-                    <span class="stat-value">{{ statistics.totalBots }}</span>
+            <div class="header-left">
+                <h1>Trading Bot Dashboard</h1>
+                <div class="connection-status">
+                    <span :class="['status-dot', connected ? 'connected' : 'disconnected']"></span>
+                    <span>{{ connected ? 'Connected' : 'Disconnected' }}</span>
                 </div>
-                <div class="stat-card">
-                    <span class="stat-label">Running</span>
-                    <span class="stat-value running">{{ statistics.runningBots }}</span>
-                </div>
-                <div class="stat-card">
-                    <span class="stat-label">Total Trades</span>
-                    <span class="stat-value">{{ statistics.totalTrades }}</span>
-                </div>
-                <div class="stat-card">
-                    <span class="stat-label">Total P&L</span>
-                    <span class="stat-value" :class="statistics.totalProfitLoss >= 0 ? 'profit' : 'loss'">
-            ${{ formatNumber(statistics.totalProfitLoss) }}
-          </span>
-                </div>
+            </div>
+            <div class="header-right">
+                <button
+                    @click="createBot"
+                    :disabled="loading"
+                    class="btn btn-primary"
+                >
+                    {{ loading ? 'Creating...' : 'Add Bot' }}
+                </button>
             </div>
         </div>
 
-        <!-- Quick Actions -->
-        <div class="quick-actions">
-            <button class="action-btn create" @click="showCreateModal = true">
-                + Create Bot
-            </button>
-            <button class="action-btn deploy" @click="showDeployModal = true">
-                🚀 Deploy Preset
-            </button>
-            <button class="action-btn chaos" @click="deployChaosSwarm">
-                🎲 Chaos Swarm (10 bots)
-            </button>
-            <button class="action-btn market" @click="deployMarketMakerSwarm">
-                📈 Market Makers (5 bots)
-            </button>
-            <button class="action-btn stop-all" @click="stopAllBots" :disabled="statistics.runningBots === 0">
-                ⛔ Stop All
-            </button>
+        <!-- Error Message -->
+        <div v-if="error" class="error-message">
+            <i class="icon-alert"></i>
+            {{ error }}
+            <button @click="error = null" class="close-btn">×</button>
         </div>
 
-        <!-- Bot List -->
-        <div class="bot-list">
-            <div v-if="bots.length === 0" class="no-bots">
-                <p>No bots created yet</p>
-                <button class="action-btn" @click="showCreateModal = true">Create Your First Bot</button>
-            </div>
-
-            <div v-else class="bot-grid">
-                <div v-for="bot in bots" :key="bot.botId" class="bot-card" :class="bot.status.toLowerCase()">
-                    <div class="bot-header">
+        <!-- Bot Grid -->
+        <div class="bot-grid">
+            <div v-for="bot in bots" :key="bot.botId" class="bot-card">
+                <!-- Bot Header -->
+                <div class="bot-header">
+                    <div class="bot-info">
                         <h3>{{ bot.botName }}</h3>
-                        <span class="status-badge" :class="bot.status.toLowerCase()">
-              {{ bot.status }}
+                        <div class="bot-meta">
+              <span :class="['status-badge', getStatusClass(bot.status)]">
+                {{ bot.status }}
+              </span>
+                            <span class="strategy-badge">{{ bot.strategy }}</span>
+                        </div>
+                    </div>
+                    <div :class="['activity-indicator', { active: bot.status === 'RUNNING' }]">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Bot Stats -->
+                <div class="bot-stats">
+                    <div class="stat-row">
+                        <span class="stat-label">Total Value</span>
+                        <span class="stat-value">${{ formatNumber(bot.totalValue || 0) }}</span>
+                    </div>
+
+                    <div class="stat-row">
+                        <span class="stat-label">P&L</span>
+                        <span :class="['stat-value', 'pnl', bot.pnl >= 0 ? 'positive' : 'negative']">
+              <span class="pnl-icon">{{ bot.pnl >= 0 ? '↑' : '↓' }}</span>
+              ${{ formatNumber(Math.abs(bot.pnl || 0)) }}
+              <span class="pnl-percent">({{ (bot.pnlPercent || 0).toFixed(2) }}%)</span>
             </span>
                     </div>
 
-                    <div class="bot-info">
-                        <div class="info-row">
-                            <span class="label">Strategy:</span>
-                            <span class="value">{{ bot.strategy }}</span>
-                        </div>
-                        <div class="info-row">
-                            <span class="label">Symbol:</span>
-                            <span class="value">{{ bot.symbol }}</span>
-                        </div>
-                        <div class="info-row">
-                            <span class="label">Trades:</span>
-                            <span class="value">{{ bot.tradesExecuted }}</span>
-                        </div>
-                        <div class="info-row" v-if="bot.lastKnownPrice">
-                            <span class="label">Last Price:</span>
-                            <span class="value">${{ formatNumber(bot.lastKnownPrice) }}</span>
-                        </div>
-                        <div class="info-row" v-if="getBotPerformance(bot.botId)">
-                            <span class="label">P&L:</span>
-                            <span class="value" :class="getBotPnLClass(bot.botId)">
-                ${{ formatBotPnL(bot.botId) }}
-                ({{ formatBotPnLPercent(bot.botId) }}%)
-              </span>
-                        </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Cash</span>
+                        <span class="stat-value">${{ formatNumber(bot.cashBalance || 0) }}</span>
                     </div>
 
-                    <div class="bot-history" v-if="bot.recentHistory && bot.recentHistory.length > 0">
-                        <h4>Recent Actions</h4>
-                        <div class="history-list">
-                            <div v-for="(action, index) in bot.recentHistory.slice(0, 3)" :key="index" class="history-item">
-                                {{ formatHistoryItem(action) }}
-                            </div>
-                        </div>
+                    <div class="stat-row">
+                        <span class="stat-label">BTC</span>
+                        <span class="stat-value">{{ formatCrypto(bot.positionSize || 0) }}</span>
                     </div>
 
-                    <div class="bot-actions">
-                        <button
-                            v-if="bot.status === 'STOPPED' || bot.status === 'CREATED'"
-                            class="btn-small start"
-                            @click="startBot(bot.botId)"
-                        >
-                            ▶ Start
-                        </button>
-                        <button
-                            v-else-if="bot.status === 'RUNNING'"
-                            class="btn-small stop"
-                            @click="stopBot(bot.botId)"
-                        >
-                            ⏸ Stop
-                        </button>
-                        <button
-                            class="btn-small delete"
-                            @click="deleteBot(bot.botId)"
-                        >
-                            🗑 Delete
-                        </button>
+                    <div class="stat-row">
+                        <span class="stat-label">Trades</span>
+                        <span class="stat-value">{{ bot.tradesExecuted || 0 }}</span>
                     </div>
+
+                    <div v-if="bot.lastKnownPrice" class="stat-row">
+                        <span class="stat-label">Last Price</span>
+                        <span class="stat-value">${{ formatNumber(bot.lastKnownPrice) }}</span>
+                    </div>
+                </div>
+
+                <!-- Bot Actions -->
+                <div class="bot-actions">
+                    <button
+                        v-if="bot.status === 'RUNNING'"
+                        @click="stopBot(bot.botId)"
+                        class="btn btn-warning"
+                    >
+                        <span class="btn-icon">⏸</span> Stop
+                    </button>
+                    <button
+                        v-else
+                        @click="startBot(bot.botId)"
+                        class="btn btn-success"
+                    >
+                        <span class="btn-icon">▶</span> Start
+                    </button>
+                    <button
+                        @click="removeBot(bot.botId)"
+                        class="btn btn-danger"
+                    >
+                        <span class="btn-icon">🗑</span>
+                    </button>
                 </div>
             </div>
         </div>
 
-        <!-- Create Bot Modal -->
-        <div v-if="showCreateModal" class="modal-overlay" @click.self="showCreateModal = false">
-            <div class="modal">
-                <h2>Create Trading Bot</h2>
-
-                <form @submit.prevent="createBot">
-                    <div class="form-group">
-                        <label>Bot Name</label>
-                        <input v-model="newBot.botName" type="text" required />
-                    </div>
-
-                    <div class="form-group">
-                        <label>Initial Capital ($)</label>
-                        <input v-model.number="newBot.initialCash" type="number" min="1000" max="1000000" required />
-                    </div>
-
-                    <div class="form-group">
-                        <label>Strategy</label>
-                        <select v-model="newBot.strategy" required>
-                            <option value="momentum">Momentum - Follow trends</option>
-                            <option value="random">Random - Chaos trading</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label>Symbol</label>
-                        <select v-model="newBot.symbolCode" required>
-                            <option value="BTC">BTC</option>
-                            <option value="ETH">ETH</option>
-                        </select>
-                    </div>
-
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>Min Order Size</label>
-                            <input v-model.number="newBot.minOrderSize" type="number" step="0.01" min="0.01" required />
-                        </div>
-                        <div class="form-group">
-                            <label>Max Order Size</label>
-                            <input v-model.number="newBot.maxOrderSize" type="number" step="0.01" min="0.01" required />
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label>Risk Tolerance</label>
-                        <input v-model.number="newBot.riskTolerance" type="range" min="0" max="1" step="0.1" />
-                        <span>{{ formatRiskTolerance() }}%</span>
-                    </div>
-
-                    <div class="form-group checkbox">
-                        <label>
-                            <input v-model="newBot.autoStart" type="checkbox" />
-                            Auto-start after creation
-                        </label>
-                    </div>
-
-                    <div class="modal-actions">
-                        <button type="button" class="btn-cancel" @click="showCreateModal = false">Cancel</button>
-                        <button type="submit" class="btn-primary" :disabled="creating">
-                            {{ creating ? 'Creating...' : 'Create Bot' }}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <!-- Deploy Preset Modal -->
-        <div v-if="showDeployModal" class="modal-overlay" @click.self="showDeployModal = false">
-            <div class="modal">
-                <h2>Deploy Bot Preset</h2>
-
-                <div class="preset-list">
-                    <div v-for="preset in presets" :key="preset.name" class="preset-card" @click="deployPreset(preset)">
-                        <h3>{{ preset.name }}</h3>
-                        <p>{{ preset.description }}</p>
-                        <div class="preset-details">
-                            <span>Capital: ${{ formatNumber(preset.config.initialCash) }}</span>
-                            <span>Strategy: {{ preset.config.strategy }}</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="modal-actions">
-                    <button class="btn-cancel" @click="showDeployModal = false">Cancel</button>
-                </div>
-            </div>
+        <!-- Empty State -->
+        <div v-if="bots.length === 0 && !loading" class="empty-state">
+            <p>No bots created yet</p>
+            <button @click="createBot" class="btn btn-primary">
+                Create Your First Bot
+            </button>
         </div>
     </div>
 </template>
 
-<script lang="ts">
-import { Options, Vue } from "vue-class-component";
-import { botService } from "@/modules/bot/services/BotService";
-import { BotStatusDTO, BotConfig, BotPerformance } from "@/modules/bot/api/BotApiClient";
+<script>
+import { ref, onMounted, onUnmounted } from 'vue';
+import { botWebSocketService } from '../services/BotWebSocketService';
+import { botService } from '../services/BotService';
 
-@Options({})
-export default class BotDashboard extends Vue {
-    bots: BotStatusDTO[] = [];
-    performances: Map<string, BotPerformance> = new Map();
-    showCreateModal = false;
-    showDeployModal = false;
-    creating = false;
+export default {
+    name: 'BotDashboard',
+    setup() {
+        // State
+        const bots = ref([]);
+        const connected = ref(false);
+        const error = ref(null);
+        const loading = ref(false);
 
-    newBot: BotConfig = {
-        botName: 'Trading Bot',
-        initialCash: 10000,
-        strategy: 'momentum',
-        symbolCode: 'BTC',
-        minOrderSize: 0.01,
-        maxOrderSize: 0.1,
-        riskTolerance: 0.5,
-        autoStart: true
-    };
+        let reconnectTimeout = null;
 
-    private unsubscribe: (() => void) | null = null;
+        // Connect to WebSocket
+        const connectWebSocket = () => {
+            botWebSocketService.connect(
+                // onConnect
+                () => {
+                    console.log('Connected to WebSocket');
+                    connected.value = true;
+                    error.value = null;
 
-    get statistics() {
-        return botService.getStatistics();
-    }
+                    // Subscribe to bot updates
+                    botWebSocketService.subscribe('/topic/bots/updates', (message) => {
+                        const data = JSON.parse(message.body);
+                        console.log('WS bot update:', data);
+                        handleBotUpdate(data);
+                    });
 
-    get presets() {
-        return botService.presets;
-    }
+                    // Subscribe to bulk updates
+                    botWebSocketService.subscribe('/topic/bots/bulk-updates', (message) => {
+                        const data = JSON.parse(message.body);
+                        console.log('WS bulk update:', data);
+                        handleBulkUpdate(data);
+                    });
 
-    async mounted() {
-        // Initialize bot service
-        await botService.initialize();
+                    // Subscribe to bot list changes
+                    botWebSocketService.subscribe('/topic/bots/list', (message) => {
+                        const data = JSON.parse(message.body);
+                        console.log('WS list update:', data);
+                        handleListUpdate(data);
+                    });
 
-        // Get initial bot list
-        this.bots = botService.getBots();
+                    // Subscribe to trade events
+                    botWebSocketService.subscribe('/topic/bots/trades', (message) => {
+                        const data = JSON.parse(message.body);
+                        console.log('Trade event:', data);
+                    });
 
-        // Subscribe to updates
-        this.unsubscribe = botService.onUpdate((bots) => {
-            this.bots = bots;
-            this.updatePerformances();
-        });
-    }
+                    // Request initial status
+                    botWebSocketService.send('/app/bots/status');
+                },
+                // onError
+                (error) => {
+                    console.error('WebSocket connection error:', error);
+                    connected.value = false;
+                    error.value = 'Connection lost. Reconnecting...';
 
-    beforeUnmount() {
-        if (this.unsubscribe) {
-            this.unsubscribe();
-        }
-    }
+                    // Reconnect after 3 seconds
+                    reconnectTimeout = setTimeout(() => {
+                        connectWebSocket();
+                    }, 3000);
+                }
+            );
+        };
 
-    updatePerformances() {
-        for (const bot of this.bots) {
-            const perf = botService.getBotPerformance(bot.botId);
-            if (perf) {
-                this.performances.set(bot.botId, perf);
+        // Handle single bot update
+        const handleBotUpdate = (data) => {
+            console.log('Handling bot update for:', data.botId, 'with data:', data);
+            const index = bots.value.findIndex(b => b.botId === data.botId);
+            if (index >= 0) {
+                bots.value[index] = { ...bots.value[index], ...data };
+                console.log('Bot after update:', bots.value[index]);
             }
-        }
-    }
+        };
 
-    getBotPerformance(botId: string): BotPerformance | undefined {
-        return this.performances.get(botId) || botService.getBotPerformance(botId);
-    }
+        // Handle bulk updates
+        const handleBulkUpdate = (data) => {
+            console.log('Handling bulk update:', data);
+            if (Array.isArray(data)) {
+                data.forEach(update => {
+                    handleBotUpdate(update);
+                });
+            }
+        };
 
-    getBotPnLClass(botId: string): string {
-        const perf = this.getBotPerformance(botId);
-        if (!perf) return '';
-        return perf.profitLoss >= 0 ? 'profit' : 'loss';
-    }
+        // Handle list updates (bot added/removed)
+        const handleListUpdate = (data) => {
+            console.log('Handling list update:', data);
+            if (data.action === 'CREATED') {
+                // Add new bot if not exists
+                const exists = bots.value.find(b => b.botId === data.botId);
+                if (!exists && data.botStatus) {
+                    console.log('Adding new bot to list:', data.botStatus);
+                    bots.value.push(data.botStatus);
+                }
+            } else if (data.action === 'REMOVED') {
+                // Remove bot from list
+                bots.value = bots.value.filter(b => b.botId !== data.botId);
+            }
+        };
 
-    formatBotPnL(botId: string): string {
-        const perf = this.getBotPerformance(botId);
-        if (!perf) return '0.00';
-        return this.formatNumber(perf.profitLoss);
-    }
+        // Load bots from API
+        const loadBots = async () => {
+            try {
+                console.log('Loading bots from API...');
+                const result = await botService.getAllBots();
+                console.log('API response:', result);
 
-    formatBotPnLPercent(botId: string): string {
-        const perf = this.getBotPerformance(botId);
-        if (!perf) return '0.00';
-        return this.formatPercent(perf.profitLossPercent);
-    }
+                if (result.success && result.data) {
+                    bots.value = result.data;
+                    console.log('Bots loaded into state:', bots.value);
+                    console.log('First bot details:', bots.value[0]);
+                }
+            } catch (err) {
+                console.error('Failed to load bots:', err);
+                error.value = 'Failed to load bots';
+            }
+        };
 
-    async createBot() {
-        this.creating = true;
-        try {
-            await botService.createBot(this.newBot);
-            this.showCreateModal = false;
-            this.resetNewBot();
-        } catch (error: any) {
-            alert('Failed to create bot: ' + error.message);
-        } finally {
-            this.creating = false;
-        }
-    }
+        // Create a new bot
+        const createBot = async () => {
+            loading.value = true;
+            error.value = null;
 
-    async deployPreset(preset: any) {
-        try {
-            await botService.createBot(preset.config);
-            this.showDeployModal = false;
-        } catch (error: any) {
-            alert('Failed to deploy preset: ' + error.message);
-        }
-    }
 
-    async startBot(botId: string) {
-        try {
-            await botService.startBot(botId);
-        } catch (error: any) {
-            alert('Failed to start bot: ' + error.message);
-        }
-    }
+            const botType = Math.random();
+            let initialCash = 10000;
+            let initialAssets = 0;
 
-    async stopBot(botId: string) {
-        try {
-            await botService.stopBot(botId);
-        } catch (error: any) {
-            alert('Failed to stop bot: ' + error.message);
-        }
-    }
+            if (botType < 0.33) {
+                // Cash only (buyer)
+                initialCash = 5000 + Math.random() * 15000;
+                initialAssets = 0;
+            } else if (botType < 0.66) {
+                // Assets only (seller)
+                initialCash = 1000;
+                initialAssets = 0.1 + Math.random() * 0.9;
+            } else {
+                // Both (balanced)
+                initialCash = 5000 + Math.random() * 5000;
+                initialAssets = 0.1 + Math.random() * 0.4;
+            }
 
-    async deleteBot(botId: string) {
-        if (!confirm('Are you sure you want to delete this bot?')) {
-            return;
-        }
+            const config = {
+                botName: `${'Bot'.charAt(0).toUpperCase() + 'Bot'.slice(1)}-Bot-${Date.now().toString().slice(-4)}`,
+                initialCash: Math.round(initialCash),
+                initialAssets: parseFloat(initialAssets.toFixed(4)),
+                strategy: 'random',
+                symbolCode: 'BTC',
+                maxOrderSize: 0.5,
+                minOrderSize: 0.01,
+                tickIntervalSeconds: 5,
+                riskTolerance: 0.3 + Math.random() * 0.5,
+                autoStart: true
+            };
 
-        try {
-            await botService.deleteBot(botId);
-        } catch (error: any) {
-            alert('Failed to delete bot: ' + error.message);
-        }
-    }
+            console.log('Creating bot with config:', config);
 
-    async stopAllBots() {
-        if (!confirm('Stop all running bots?')) {
-            return;
-        }
+            try {
+                const result = await botService.createBot(config);
+                console.log('Bot creation result:', result);
 
-        try {
-            await botService.stopAllBots();
-        } catch (error: any) {
-            alert('Failed to stop all bots: ' + error.message);
-        }
-    }
+                if (!result.success) {
+                    error.value = result.message || 'Failed to create bot';
+                } else {
+                    // Reload bots after creation
+                    await loadBots();
+                }
+            } catch (err) {
+                console.error('Failed to create bot:', err);
+                error.value = 'Failed to create bot';
+            } finally {
+                loading.value = false;
+            }
+        };
 
-    async deployChaosSwarm() {
-        if (!confirm('Deploy 10 random trading bots?')) {
-            return;
-        }
+        // Start a bot
+        const startBot = async (botId) => {
+            try {
+                const result = await botService.startBot(botId);
+                if (!result.success) {
+                    error.value = result.message || 'Failed to start bot';
+                }
+            } catch (err) {
+                console.error('Failed to start bot:', err);
+                error.value = 'Failed to start bot';
+            }
+        };
 
-        try {
-            await botService.deployChaosSwarm();
-        } catch (error: any) {
-            alert('Failed to deploy chaos swarm: ' + error.message);
-        }
-    }
+        // Stop a bot
+        const stopBot = async (botId) => {
+            try {
+                const result = await botService.stopBot(botId);
+                if (!result.success) {
+                    error.value = result.message || 'Failed to stop bot';
+                }
+            } catch (err) {
+                console.error('Failed to stop bot:', err);
+                error.value = 'Failed to stop bot';
+            }
+        };
 
-    async deployMarketMakerSwarm() {
-        if (!confirm('Deploy 5 market maker bots?')) {
-            return;
-        }
+        // Remove a bot
+        const removeBot = async (botId) => {
+            if (!confirm('Are you sure you want to remove this bot?')) return;
 
-        try {
-            await botService.deployMarketMakerSwarm();
-        } catch (error: any) {
-            alert('Failed to deploy market maker swarm: ' + error.message);
-        }
-    }
+            try {
+                const result = await botService.removeBot(botId);
+                if (!result.success) {
+                    error.value = result.message || 'Failed to remove bot';
+                }
+            } catch (err) {
+                console.error('Failed to remove bot:', err);
+                error.value = 'Failed to remove bot';
+            }
+        };
 
-    resetNewBot() {
-        this.newBot = {
-            botName: 'Trading Bot',
-            initialCash: 10000,
-            strategy: 'momentum',
-            symbolCode: 'BTC',
-            minOrderSize: 0.01,
-            maxOrderSize: 0.1,
-            riskTolerance: 0.5,
-            autoStart: true
+        // Utility functions
+        const formatNumber = (num) => {
+            console.log('formatNumber called with:', num, 'type:', typeof num);
+
+            if (num === null || num === undefined) {
+                return '0.00';
+            }
+
+            // Convert to number
+            const value = Number(num);
+
+            if (isNaN(value)) {
+                console.warn('formatNumber: NaN after conversion, input was:', num);
+                return '0.00';
+            }
+
+            const formatted = value.toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+
+            console.log('formatNumber result:', formatted);
+            return formatted;
+        };
+
+        const formatCrypto = (num) => {
+            if (num === null || num === undefined) {
+                return '0.0000';
+            }
+
+            const value = Number(num);
+
+            if (isNaN(value)) {
+                return '0.0000';
+            }
+
+            return value.toLocaleString('en-US', {
+                minimumFractionDigits: 4,
+                maximumFractionDigits: 4
+            });
+        };
+
+        const getStatusClass = (status) => {
+            switch(status) {
+                case 'RUNNING': return 'status-running';
+                case 'STOPPED': return 'status-stopped';
+                case 'ERROR': return 'status-error';
+                default: return 'status-default';
+            }
+        };
+
+        // Lifecycle
+        onMounted(() => {
+            connectWebSocket();
+            loadBots();
+        });
+
+        onUnmounted(() => {
+            botWebSocketService.disconnect();
+            if (reconnectTimeout) {
+                clearTimeout(reconnectTimeout);
+            }
+        });
+
+        return {
+            bots,
+            connected,
+            error,
+            loading,
+            createBot,
+            startBot,
+            stopBot,
+            removeBot,
+            formatNumber,
+            formatCrypto,
+            getStatusClass
         };
     }
-    formatRiskTolerance(): string {
-        if (!this.newBot.riskTolerance) return '0';
-        return (this.newBot.riskTolerance * 100).toFixed(0);
-    }
-
-    formatNumber(num: number): string {
-        return Math.abs(num).toFixed(2);
-    }
-
-    formatPercent(num: number): string {
-        return num.toFixed(2);
-    }
-
-    formatHistoryItem(item: string): string {
-        // Simplify the history item display
-        const parts = item.split(' - ');
-        if (parts.length > 1) {
-            return parts[1]; // Return just the action part
-        }
-        return item;
-    }
-}
+};
 </script>
 
-<style scoped lang="scss">
+<style scoped>
 .bot-dashboard {
-    padding: 20px;
-    background: #0d0f14;
+    padding: 2rem;
+    background: #0f1419;
     min-height: 100vh;
+    color: #e1e8ed;
 }
 
 .dashboard-header {
-    margin-bottom: 30px;
-
-    h2 {
-        color: #d9d9d9;
-        margin-bottom: 20px;
-    }
-}
-
-.stats-row {
     display: flex;
-    gap: 20px;
-    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
 }
 
-.stat-card {
-    background: #151924;
-    border: 1px solid #2a2e39;
-    border-radius: 8px;
-    padding: 15px 20px;
-    flex: 1;
-    min-width: 150px;
-
-    .stat-label {
-        display: block;
-        color: #758696;
-        font-size: 12px;
-        margin-bottom: 5px;
-    }
-
-    .stat-value {
-        display: block;
-        color: #d9d9d9;
-        font-size: 24px;
-        font-weight: bold;
-
-        &.running { color: #089981; }
-        &.profit { color: #089981; }
-        &.loss { color: #f23645; }
-    }
-}
-
-.quick-actions {
+.header-left {
     display: flex;
-    gap: 10px;
-    margin-bottom: 30px;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 2rem;
+}
 
-    .action-btn {
-        padding: 10px 20px;
-        border: none;
-        border-radius: 4px;
-        font-size: 14px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.2s;
+.dashboard-header h1 {
+    font-size: 1.875rem;
+    font-weight: 700;
+    margin: 0;
+}
 
-        &.create {
-            background: #2962ff;
-            color: white;
-            &:hover { background: #1c54e9; }
-        }
+.connection-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    color: #8899a6;
+}
 
-        &.deploy {
-            background: #089981;
-            color: white;
-            &:hover { background: #067661; }
-        }
+.status-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+}
 
-        &.chaos {
-            background: #ff9800;
-            color: white;
-            &:hover { background: #f57c00; }
-        }
+.status-dot.connected {
+    background: #1da1f2;
+    box-shadow: 0 0 8px rgba(29, 161, 242, 0.6);
+}
 
-        &.market {
-            background: #9c27b0;
-            color: white;
-            &:hover { background: #7b1fa2; }
-        }
+.status-dot.disconnected {
+    background: #e0245e;
+}
 
-        &.stop-all {
-            background: #f23645;
-            color: white;
-            &:hover { background: #d32f2f; }
-            &:disabled {
-                opacity: 0.5;
-                cursor: not-allowed;
-            }
-        }
-    }
+.btn {
+    padding: 0.5rem 1.5rem;
+    border: none;
+    border-radius: 0.5rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.btn-primary {
+    background: #1da1f2;
+    color: white;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: #1a91da;
+}
+
+.btn-success {
+    background: rgba(23, 191, 99, 0.1);
+    color: #17bf63;
+    border: 1px solid #17bf63;
+}
+
+.btn-success:hover:not(:disabled) {
+    background: rgba(23, 191, 99, 0.2);
+}
+
+.btn-warning {
+    background: rgba(255, 173, 31, 0.1);
+    color: #ffad1f;
+    border: 1px solid #ffad1f;
+}
+
+.btn-warning:hover:not(:disabled) {
+    background: rgba(255, 173, 31, 0.2);
+}
+
+.btn-danger {
+    background: rgba(224, 36, 94, 0.1);
+    color: #e0245e;
+    padding: 0.5rem;
+}
+
+.btn-danger:hover:not(:disabled) {
+    background: rgba(224, 36, 94, 0.2);
+}
+
+.error-message {
+    background: rgba(224, 36, 94, 0.1);
+    border: 1px solid #e0245e;
+    color: #e0245e;
+    padding: 1rem;
+    border-radius: 0.5rem;
+    margin-bottom: 2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.close-btn {
+    margin-left: auto;
+    background: none;
+    border: none;
+    color: #e0245e;
+    font-size: 1.5rem;
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
 }
 
 .bot-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-    gap: 20px;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 1.5rem;
 }
 
 .bot-card {
-    background: #151924;
-    border: 1px solid #2a2e39;
-    border-radius: 8px;
-    padding: 20px;
+    background: #192734;
+    border: 1px solid #2f3336;
+    border-radius: 0.75rem;
+    padding: 1.5rem;
     transition: all 0.2s;
-
-    &.running {
-        border-color: #089981;
-        box-shadow: 0 0 10px rgba(8, 153, 129, 0.1);
-    }
-
-    &.stopped {
-        opacity: 0.8;
-    }
-
-    &.error {
-        border-color: #f23645;
-    }
-
-    .bot-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 15px;
-
-        h3 {
-            color: #d9d9d9;
-            font-size: 16px;
-            margin: 0;
-        }
-    }
-
-    .status-badge {
-        padding: 4px 8px;
-        border-radius: 4px;
-        font-size: 12px;
-        font-weight: 600;
-
-        &.running {
-            background: rgba(8, 153, 129, 0.2);
-            color: #089981;
-        }
-
-        &.stopped, &.created {
-            background: rgba(117, 134, 150, 0.2);
-            color: #758696;
-        }
-
-        &.error, &.terminated {
-            background: rgba(242, 54, 69, 0.2);
-            color: #f23645;
-        }
-    }
-
-    .bot-info {
-        margin-bottom: 15px;
-
-        .info-row {
-            display: flex;
-            justify-content: space-between;
-            padding: 5px 0;
-            font-size: 14px;
-
-            .label {
-                color: #758696;
-            }
-
-            .value {
-                color: #d9d9d9;
-                font-weight: 500;
-
-                &.profit { color: #089981; }
-                &.loss { color: #f23645; }
-            }
-        }
-    }
-
-    .bot-history {
-        margin: 15px 0;
-        padding-top: 15px;
-        border-top: 1px solid #2a2e39;
-
-        h4 {
-            color: #758696;
-            font-size: 12px;
-            margin: 0 0 10px 0;
-        }
-
-        .history-list {
-            .history-item {
-                font-size: 12px;
-                color: #758696;
-                padding: 3px 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-        }
-    }
-
-    .bot-actions {
-        display: flex;
-        gap: 10px;
-        margin-top: 15px;
-
-        .btn-small {
-            flex: 1;
-            padding: 6px 12px;
-            border: none;
-            border-radius: 4px;
-            font-size: 12px;
-            cursor: pointer;
-            transition: all 0.2s;
-
-            &.start {
-                background: #089981;
-                color: white;
-                &:hover { background: #067661; }
-            }
-
-            &.stop {
-                background: #ff9800;
-                color: white;
-                &:hover { background: #f57c00; }
-            }
-
-            &.delete {
-                background: #f23645;
-                color: white;
-                &:hover { background: #d32f2f; }
-            }
-        }
-    }
 }
 
-.no-bots {
-    text-align: center;
-    padding: 60px 20px;
-    color: #758696;
-
-    p {
-        margin-bottom: 20px;
-    }
-
-    .action-btn {
-        padding: 10px 30px;
-        background: #2962ff;
-        color: white;
-        border: none;
-        border-radius: 4px;
-        font-size: 14px;
-        font-weight: 600;
-        cursor: pointer;
-
-        &:hover {
-            background: #1c54e9;
-        }
-    }
+.bot-card:hover {
+    border-color: #1da1f2;
+    box-shadow: 0 4px 12px rgba(29, 161, 242, 0.1);
 }
 
-// Modal styles
-.modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
+.bot-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 1.5rem;
+}
+
+.bot-info h3 {
+    font-size: 1.125rem;
+    margin: 0 0 0.5rem 0;
+    color: #ffffff;
+}
+
+.bot-meta {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.status-badge {
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+}
+
+.status-running {
+    background: rgba(23, 191, 99, 0.2);
+    color: #17bf63;
+}
+
+.status-stopped {
+    background: rgba(255, 173, 31, 0.2);
+    color: #ffad1f;
+}
+
+.status-error {
+    background: rgba(224, 36, 94, 0.2);
+    color: #e0245e;
+}
+
+.status-default {
+    background: rgba(136, 153, 166, 0.2);
+    color: #8899a6;
+}
+
+.strategy-badge {
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+    background: rgba(29, 161, 242, 0.1);
+    color: #1da1f2;
+}
+
+.activity-indicator {
+    color: #657786;
+}
+
+.activity-indicator.active {
+    color: #17bf63;
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+.bot-stats {
+    margin-bottom: 1.5rem;
+}
+
+.stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid rgba(47, 51, 54, 0.5);
+}
+
+.stat-row:last-child {
+    border-bottom: none;
+}
+
+.stat-label {
+    color: #8899a6;
+    font-size: 0.875rem;
+}
+
+.stat-value {
+    font-weight: 500;
+    color: #ffffff;
+}
+
+.pnl {
     display: flex;
     align-items: center;
-    justify-content: center;
-    z-index: 1000;
+    gap: 0.25rem;
 }
 
-.modal {
-    background: #151924;
-    border: 1px solid #2a2e39;
-    border-radius: 8px;
-    padding: 30px;
-    width: 90%;
-    max-width: 500px;
-    max-height: 80vh;
-    overflow-y: auto;
-
-    h2 {
-        color: #d9d9d9;
-        margin: 0 0 20px 0;
-    }
-
-    .form-group {
-        margin-bottom: 15px;
-
-        label {
-            display: block;
-            color: #758696;
-            font-size: 14px;
-            margin-bottom: 5px;
-        }
-
-        input, select {
-            width: 100%;
-            padding: 8px 12px;
-            background: #0d0f14;
-            border: 1px solid #2a2e39;
-            border-radius: 4px;
-            color: #d9d9d9;
-            font-size: 14px;
-
-            &:focus {
-                outline: none;
-                border-color: #2962ff;
-            }
-        }
-
-        &.checkbox {
-            label {
-                display: flex;
-                align-items: center;
-                cursor: pointer;
-
-                input {
-                    width: auto;
-                    margin-right: 10px;
-                }
-            }
-        }
-    }
-
-    .form-row {
-        display: flex;
-        gap: 15px;
-
-        .form-group {
-            flex: 1;
-        }
-    }
-
-    .modal-actions {
-        display: flex;
-        gap: 10px;
-        justify-content: flex-end;
-        margin-top: 20px;
-
-        .btn-cancel {
-            padding: 10px 20px;
-            background: transparent;
-            border: 1px solid #2a2e39;
-            color: #758696;
-            border-radius: 4px;
-            cursor: pointer;
-
-            &:hover {
-                background: #1e222d;
-            }
-        }
-
-        .btn-primary {
-            padding: 10px 20px;
-            background: #2962ff;
-            border: none;
-            color: white;
-            border-radius: 4px;
-            font-weight: 600;
-            cursor: pointer;
-
-            &:hover {
-                background: #1c54e9;
-            }
-
-            &:disabled {
-                opacity: 0.5;
-                cursor: not-allowed;
-            }
-        }
-    }
+.pnl.positive {
+    color: #17bf63;
 }
 
-.preset-list {
+.pnl.negative {
+    color: #e0245e;
+}
+
+.pnl-icon {
+    font-size: 0.75rem;
+}
+
+.pnl-percent {
+    font-size: 0.75rem;
+    opacity: 0.8;
+}
+
+.bot-actions {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    gap: 0.5rem;
+}
 
-    .preset-card {
-        background: #0d0f14;
-        border: 1px solid #2a2e39;
-        border-radius: 4px;
-        padding: 15px;
-        cursor: pointer;
-        transition: all 0.2s;
+.bot-actions .btn {
+    flex: 1;
+}
 
-        &:hover {
-            border-color: #2962ff;
-            transform: translateY(-2px);
-        }
+.bot-actions .btn-danger {
+    flex: 0;
+}
 
-        h3 {
-            color: #d9d9d9;
-            font-size: 16px;
-            margin: 0 0 5px 0;
-        }
+.btn-icon {
+    font-size: 0.875rem;
+}
 
-        p {
-            color: #758696;
-            font-size: 14px;
-            margin: 0 0 10px 0;
-        }
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+}
 
-        .preset-details {
-            display: flex;
-            gap: 20px;
-            font-size: 12px;
-            color: #758696;
-        }
-    }
+.empty-state p {
+    color: #8899a6;
+    margin-bottom: 1.5rem;
+    font-size: 1.125rem;
 }
 </style>

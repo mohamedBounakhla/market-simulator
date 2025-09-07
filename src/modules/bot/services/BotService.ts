@@ -1,6 +1,7 @@
 // src/modules/bots/services/BotService.ts
 
 import { botApiClient, BotConfig, BotStatusDTO, BotPerformance } from '../api/BotApiClient';
+import { apiV1Client } from "@/modules/shared/HttpClient";
 
 export interface BotPreset {
   name: string;
@@ -128,7 +129,42 @@ export class BotService {
       callback(this.bots);
     });
   }
+  public async getAllBots(): Promise<any> {
+    try {
+      const response = await apiV1Client.get('/bots');
 
+      // Handle the response properly
+      if (response && response.success !== undefined) {
+        // It's a wrapped response
+        return response;
+      } else if (Array.isArray(response)) {
+        // Direct array response
+        return {
+          success: true,
+          data: response
+        };
+      } else if (response && response.data) {
+        // Has data property
+        return {
+          success: true,
+          data: response.data
+        };
+      } else {
+        // Unknown format
+        return {
+          success: true,
+          data: []
+        };
+      }
+    } catch (error) {
+      console.error('Failed to get all bots:', error);
+      return {
+        success: false,
+        message: error || 'Failed to fetch bots',
+        data: []
+      };
+    }
+  }
   /**
    * Refresh bot list from backend
    */
@@ -239,19 +275,52 @@ export class BotService {
   /**
    * Start a bot
    */
-  public async startBot(botId: string): Promise<void> {
-    await botApiClient.startBot(botId);
-    await this.refreshBots();
+  public async startBot(botId: string): Promise<any> {
+    try {
+      await apiV1Client.post(`/bots/${botId}/start`);
+      return {
+        success: true
+      };
+    } catch (error) {
+      console.error('Failed to start bot:', error);
+      return {
+        success: false,
+        message: error || 'Failed to start bot'
+      };
+    }
   }
 
   /**
    * Stop a bot
    */
-  public async stopBot(botId: string): Promise<void> {
-    await botApiClient.stopBot(botId);
-    await this.refreshBots();
+  public async stopBot(botId: string): Promise<any> {
+    try {
+      await apiV1Client.post(`/bots/${botId}/stop`);
+      return {
+        success: true
+      };
+    } catch (error) {
+      console.error('Failed to stop bot:', error);
+      return {
+        success: false,
+        message: error || 'Failed to stop bot'
+      };
+    }
   }
-
+  public async removeBot(botId: string): Promise<any> {
+    try {
+      await apiV1Client.delete(`/bots/${botId}`);
+      return {
+        success: true
+      };
+    } catch (error) {
+      console.error('Failed to remove bot:', error);
+      return {
+        success: false,
+        message: error || 'Failed to remove bot'
+      };
+    }
+  }
   /**
    * Delete a bot
    */
