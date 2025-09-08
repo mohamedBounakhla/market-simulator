@@ -24,7 +24,7 @@ class AuthService {
   private token: string | null = null;
   private refreshToken: string | null = null;
   private username: string | null = null;
-  private role: string | null = null;
+  private role: 'CUSTOMER' | 'ADMIN' | null = null;
   private portfolioId: string | null = null;
 
   constructor(baseUrl = 'http://localhost:8080') {
@@ -65,11 +65,10 @@ class AuthService {
     // Store auth data
     this.token = tokenResponse.token;
     this.refreshToken = tokenResponse.refreshToken || null;
-    this.username = request.username; // Use the username from request since backend might not return it
+    this.username = request.username;
     this.role = tokenResponse.role || 'CUSTOMER';
 
-    // IMPORTANT: Portfolio ID format must match backend expectation
-    // Backend expects: "portfolio-{username}"
+    // Portfolio ID format must match backend expectation
     this.portfolioId = `portfolio-${request.username}`;
 
     this.saveAuth({
@@ -81,7 +80,7 @@ class AuthService {
     return {
       ...tokenResponse,
       username: request.username,
-      role: this.role as 'CUSTOMER' | 'ADMIN'
+      role: this.role
     };
   }
 
@@ -144,8 +143,35 @@ class AuthService {
     return this.username;
   }
 
-  public getRole(): string | null {
+  public getRole(): 'CUSTOMER' | 'ADMIN' | null {
     return this.role;
+  }
+
+  /**
+   * Check if user has admin role
+   */
+  public isAdmin(): boolean {
+    return this.role === 'ADMIN';
+  }
+
+  /**
+   * Check if user has customer role
+   */
+  public isCustomer(): boolean {
+    return this.role === 'CUSTOMER';
+  }
+
+  /**
+   * Check if user has access to a specific endpoint type
+   */
+  public hasAccessTo(endpoint: string): boolean {
+    // Internal endpoints require admin role
+    if (endpoint.includes('/internal/') || endpoint.includes('/admin/')) {
+      return this.isAdmin();
+    }
+
+    // All authenticated users can access other endpoints
+    return this.isAuthenticated();
   }
 
   public getPortfolioId(): string | null {
@@ -165,6 +191,11 @@ class AuthService {
   public async authenticatedFetch(url: string, options: RequestInit = {}): Promise<Response> {
     if (!this.token) {
       throw new Error('Not authenticated');
+    }
+
+    // Check if user has access to this endpoint
+    if (!this.hasAccessTo(url)) {
+      throw new Error('Access denied. Admin privileges required.');
     }
 
     const authHeaders = this.getAuthHeaders();
@@ -194,25 +225,28 @@ class AuthService {
       }
     }
 
+    // Handle 403 Forbidden specifically
+    if (response.status === 403) {
+      throw new Error('Access denied. You do not have permission to access this resource.');
+    }
+
     return response;
   }
 
   private saveAuth(tokenResponse: {
-    expiresIn?: number;
-    role: string;
-    tokenType?: string;
     token: string;
     refreshToken?: string;
-    username: string
+    username: string;
+    role: 'CUSTOMER' | 'ADMIN';
   }): void {
     localStorage.setItem('auth_token', tokenResponse.token);
     if (tokenResponse.refreshToken) {
       localStorage.setItem('refresh_token', tokenResponse.refreshToken);
     }
     localStorage.setItem('username', tokenResponse.username);
-    localStorage.setItem('role', tokenResponse.role || 'CUSTOMER');
+    localStorage.setItem('role', tokenResponse.role);
 
-    // IMPORTANT: Save portfolio ID with correct format
+    // Save portfolio ID with correct format
     const portfolioId = `portfolio-${tokenResponse.username}`;
     localStorage.setItem('portfolioId', portfolioId);
   }
@@ -221,7 +255,14 @@ class AuthService {
     this.token = localStorage.getItem('auth_token');
     this.refreshToken = localStorage.getItem('refresh_token');
     this.username = localStorage.getItem('username');
-    this.role = localStorage.getItem('role');
+
+    const storedRole = localStorage.getItem('role');
+    if (storedRole === 'ADMIN' || storedRole === 'CUSTOMER') {
+      this.role = storedRole;
+    } else {
+      this.role = null;
+    }
+
     this.portfolioId = localStorage.getItem('portfolioId');
 
     // Validate and fix portfolio ID if needed
@@ -231,7 +272,9 @@ class AuthService {
     }
   }
 
-  // Helper method to ensure we have valid auth state
+  /**
+   * Helper method to ensure we have valid auth state
+   */
   public validateAuthState(): boolean {
     if (!this.isAuthenticated()) {
       return false;
@@ -244,6 +287,25 @@ class AuthService {
     }
 
     return true;
+  }
+
+  /**
+   * Get user info summary
+   */
+  public getUserInfo(): {
+    username: string | null;
+    role: 'CUSTOMER' | 'ADMIN' | null;
+    portfolioId: string | null;
+    isAuthenticated: boolean;
+    isAdmin: boolean;
+  } {
+    return {
+      username: this.username,
+      role: this.role,
+      portfolioId: this.getPortfolioId(),
+      isAuthenticated: this.isAuthenticated(),
+      isAdmin: this.isAdmin()
+    };
   }
 }
 

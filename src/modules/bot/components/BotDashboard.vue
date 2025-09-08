@@ -249,7 +249,17 @@ export default {
             loading.value = true;
             error.value = null;
 
-
+            const strategies = [
+                "random",
+                "momentum",
+                "spread",
+                "marketmaker",
+                "aggressive",
+                "competitive"
+            ];
+            const getRandomStrategy = () => strategies[Math.floor(Math.random() * strategies.length)];
+            let strategy = getRandomStrategy();
+            console.log(strategy)
             const botType = Math.random();
             let initialCash = 10000;
             let initialAssets = 0;
@@ -271,8 +281,8 @@ export default {
             const config = {
                 botName: `${'Bot'.charAt(0).toUpperCase() + 'Bot'.slice(1)}-Bot-${Date.now().toString().slice(-4)}`,
                 initialCash: Math.round(initialCash),
-                initialAssets: parseFloat(initialAssets.toFixed(4)),
-                strategy: 'random',
+                initialAssets: 10,
+                strategy: strategy,
                 symbolCode: 'BTC',
                 maxOrderSize: 0.5,
                 minOrderSize: 0.01,

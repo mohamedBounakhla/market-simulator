@@ -27,7 +27,7 @@ export interface OrderFilters {
 
 /**
  * Order API Client
- * Since there's no direct /orders endpoint, we'll fetch from portfolio or internal endpoints
+ * Works with portfolio endpoints only - no admin access required
  */
 export class OrderApiClient {
   private orderCache: OrderDto[] = [];
@@ -35,7 +35,8 @@ export class OrderApiClient {
   private readonly CACHE_DURATION = 10000; // 10 seconds cache
 
   /**
-   * Fetch orders from portfolio snapshot or internal transactions
+   * Fetch orders from portfolio snapshot ONLY
+   * No admin endpoints required
    */
   public async fetchOrdersFromBackend(): Promise<OrderDto[]> {
     try {
@@ -46,7 +47,7 @@ export class OrderApiClient {
         return [];
       }
 
-      // Try to get portfolio snapshot which might include orders
+      // Get portfolio snapshot which includes recent orders
       const snapshot = await apiV1Client.get<any>(`/portfolios/${portfolioId}/snapshot`);
 
       // Extract orders from snapshot if available
@@ -54,27 +55,13 @@ export class OrderApiClient {
         return this.transformOrders(snapshot.orders);
       }
 
-      // If no orders in snapshot, try internal transactions endpoint
-      // This requires admin access, so it might fail for regular users
-      try {
-        const transactions = await apiV1Client.get<any>(
-          '/internal/transactions/history',
-          {
-            from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(), // Last 7 days
-            to: new Date().toISOString()
-          }
-        );
-
-        if (transactions && Array.isArray(transactions)) {
-          return this.transformTransactionsToOrders(transactions);
-        }
-      } catch (error) {
-        console.log('Could not fetch from internal endpoints (requires admin)');
-      }
-
+      // If no orders in snapshot, return empty array
+      // We cannot fetch transaction history without admin access
+      console.log('No orders found in portfolio snapshot');
       return [];
+
     } catch (error) {
-      console.error('Failed to fetch orders from backend:', error);
+      console.error('Failed to fetch orders from portfolio:', error);
       return [];
     }
   }
@@ -86,44 +73,24 @@ export class OrderApiClient {
     if (!Array.isArray(orders)) return [];
 
     return orders.map(order => ({
-      id: order.id || order.orderId || `ORDER-${Date.now()}`,
+      id: order.id || order.orderId || `ORDER-${Date.now()}-${Math.random()}`,
       orderId: order.orderId || order.id,
-      type: (order.executed_side || order.type || 'BUY').toUpperCase() as 'BUY' | 'SELL',
+      type: (order.type || 'BUY').toUpperCase() as 'BUY' | 'SELL',
       status: this.normalizeStatus(order.status || 'PENDING'),
-      symbol: order.symbol_code || order.symbolCode || order.symbol || 'BTC',
-      symbolCode: order.symbol_code || order.symbolCode || order.symbol || 'BTC',
+      symbol: order.symbolCode || order.symbol || 'BTC',
+      symbolCode: order.symbolCode || order.symbol || 'BTC',
       price: parseFloat(order.price) || 0,
       quantity: parseFloat(order.quantity) || 0,
-      filledQuantity: parseFloat(order.filledQuantity || order.executed_quantity) || 0,
-      createdAt: order.created_at ? new Date(order.created_at).getTime() : Date.now(),
-      timestamp: order.updated_at ? new Date(order.updated_at).getTime() : Date.now(),
-      portfolioId: order.portfolio_id || order.portfolioId,
-      reservationId: order.reservation_id || order.reservationId
+      filledQuantity: parseFloat(order.filledQuantity || order.executedQuantity) || 0,
+      createdAt: order.createdAt ? new Date(order.createdAt).getTime() : Date.now(),
+      timestamp: order.timestamp || order.createdAt || Date.now(),
+      portfolioId: order.portfolioId || authService.getPortfolioId(),
+      reservationId: order.reservationId
     }));
   }
 
   /**
-   * Transform transaction history to orders
-   */
-  private transformTransactionsToOrders(transactions: any[]): OrderDto[] {
-    return transactions.map(tx => ({
-      id: tx.id || `TX-${tx.buy_order_id || tx.sell_order_id}`,
-      orderId: tx.buy_order_id || tx.sell_order_id,
-      type: tx.buy_order_id ? 'BUY' : 'SELL',
-      status: 'FILLED' as const,
-      symbol: tx.symbol_code || tx.symbolCode || 'BTC',
-      symbolCode: tx.symbol_code || tx.symbolCode || 'BTC',
-      price: parseFloat(tx.price) || parseFloat(tx.total_value) / parseFloat(tx.quantity),
-      quantity: parseFloat(tx.quantity) || 0,
-      filledQuantity: parseFloat(tx.quantity) || 0,
-      createdAt: tx.created_at ? new Date(tx.created_at).getTime() : Date.now(),
-      timestamp: tx.created_at ? new Date(tx.created_at).getTime() : Date.now(),
-      portfolioId: authService.getPortfolioId() || ''
-    }));
-  }
-
-  /**
-   * Get a specific order by ID from cache or fetch
+   * Get a specific order by ID from cache
    */
   public async getOrder(orderId: string): Promise<OrderDto | null> {
     // Check cache first
@@ -152,7 +119,11 @@ export class OrderApiClient {
       // Add any local orders that aren't in backend yet
       this.orderCache.forEach(cachedOrder => {
         if (!mergedOrders.find(o => o.id === cachedOrder.id)) {
-          mergedOrders.push(cachedOrder);
+          // Only keep recent local orders (last hour)
+          const oneHourAgo = Date.now() - 60 * 60 * 1000;
+          if ((cachedOrder.timestamp || 0) > oneHourAgo) {
+            mergedOrders.push(cachedOrder);
+          }
         }
       });
 
@@ -175,11 +146,14 @@ export class OrderApiClient {
       );
     }
 
+    // Sort by timestamp (newest first)
+    orders.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
     return orders;
   }
 
   /**
-   * Cancel an order (update local cache only since no backend endpoint)
+   * Cancel an order (local cache update only)
    */
   public async cancelOrder(orderId: string): Promise<OrderDto> {
     const order = this.orderCache.find(o => o.id === orderId || o.orderId === orderId);
@@ -191,7 +165,7 @@ export class OrderApiClient {
     // Update order status in cache
     order.status = 'CANCELLED';
 
-    console.warn('Order cancellation is not implemented in backend. Updated cache only.');
+    console.warn('Order cancellation is simulated locally. Backend implementation pending.');
 
     return order;
   }
@@ -231,23 +205,26 @@ export class OrderApiClient {
   }
 
   /**
-   * Add an order to the cache (called after placing orders through portfolio)
+   * Add an order to the cache (called after placing orders)
    */
   public addOrderToCache(order: OrderDto): void {
+    // Ensure order has unique ID
+    if (!order.id) {
+      order.id = `ORDER-${Date.now()}-${Math.random()}`;
+    }
+
     // Remove existing order with same ID if exists
     this.orderCache = this.orderCache.filter(o =>
       o.id !== order.id && o.orderId !== order.orderId
     );
 
-    // Add new order
+    // Add new order to beginning
     this.orderCache.unshift(order);
 
     // Keep cache size reasonable (max 100 orders)
     if (this.orderCache.length > 100) {
       this.orderCache = this.orderCache.slice(0, 100);
     }
-
-    // Don't update lastFetchTime to force refresh on next list
   }
 
   /**
@@ -266,7 +243,7 @@ export class OrderApiClient {
   }
 
   /**
-   * Normalize order status to handle different spellings
+   * Normalize order status
    */
   private normalizeStatus(status: string): 'OPEN' | 'FILLED' | 'CANCELLED' | 'CANCELED' | 'PENDING' {
     const upperStatus = status?.toUpperCase();
@@ -279,6 +256,7 @@ export class OrderApiClient {
       case 'FILLED':
       case 'COMPLETED':
       case 'COMPLETE':
+      case 'EXECUTED':
         return 'FILLED';
       case 'CANCELLED':
       case 'CANCELED':
@@ -295,6 +273,26 @@ export class OrderApiClient {
     const order = this.orderCache.find(o => o.id === orderId || o.orderId === orderId);
     if (order) {
       Object.assign(order, updates);
+    }
+  }
+
+  /**
+   * Simulate order execution for demo purposes
+   * This should be removed when backend implements proper order tracking
+   */
+  public simulateOrderExecution(orderId: string): void {
+    const order = this.orderCache.find(o => o.id === orderId || o.orderId === orderId);
+    if (order && order.status === 'PENDING') {
+      // Simulate partial or full execution
+      const executionPercent = Math.random();
+      if (executionPercent > 0.7) {
+        // Full execution
+        order.status = 'FILLED';
+        order.filledQuantity = order.quantity;
+      } else if (executionPercent > 0.3) {
+        // Partial execution
+        order.filledQuantity = order.quantity * executionPercent;
+      }
     }
   }
 }

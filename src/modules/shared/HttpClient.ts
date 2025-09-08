@@ -1,5 +1,3 @@
-// src/modules/shared/HttpClient.ts
-
 import { authService } from '@/modules/auth/api/AuthService';
 
 export interface ApiResponse<T = any> {

@@ -1,63 +1,44 @@
-// charts/application/services/MarketDataService.ts
+// src/modules/market/services/MarketDataService.ts
 
 import { marketApiClient } from '@/modules/market/api/MarketApiClient';
+import { ohlcWebSocketService } from './OHLCWebSocketService';
 import { ChartCandlestick } from '../models/Candlestick';
 import { Time } from 'lightweight-charts';
 
 /**
- * Service for accessing and processing candlestick data from the API
+ * Service for managing OHLC candlestick data with WebSocket support
  */
 export class MarketDataService {
-  // Cache for symbols and intervals
-  private availableSymbolsCache: string[] | null = null;
-  private availableIntervalsCache: Map<string, string[]> = new Map();
-  // Cache for candlestick data to prevent losing data on change
   private candlestickCache: Map<string, ChartCandlestick[]> = new Map();
+  private activeSubscriptions: Set<string> = new Set();
+  private updateCallbacks: Map<string, ((candle: ChartCandlestick) => void)[]> = new Map();
 
   /**
    * Get available symbols
    */
   public async getAvailableSymbols(): Promise<string[]> {
-    // Use cached data if available
-    if (this.availableSymbolsCache) {
-      return [...this.availableSymbolsCache];
-    }
-
     try {
-      const symbols = await marketApiClient.getAvailableSymbols();
-      this.availableSymbolsCache = symbols;
-      return symbols;
+      return await marketApiClient.getAvailableSymbols();
     } catch (error) {
       console.error('Failed to fetch available symbols:', error);
-      return ['BTC-USD']; // Fallback to a default symbol
+      return ['BTC']; // Fallback
     }
   }
 
   /**
-   * Get available intervals for a symbol
+   * Get available intervals
    */
-  public async getAvailableIntervals(symbol: string): Promise<string[]> {
-    // Use cached data if available
-    if (this.availableIntervalsCache.has(symbol)) {
-      const intervals = this.availableIntervalsCache.get(symbol);
-      if (intervals) {
-        return [...intervals];
-      }
-    }
-
+  public async getAvailableIntervals(): Promise<string[]> {
     try {
-      const intervals = await marketApiClient.getAvailableIntervals(symbol);
-      this.availableIntervalsCache.set(symbol, intervals);
-      return intervals;
+      return await marketApiClient.getAvailableIntervals();
     } catch (error) {
-      console.error(`Failed to fetch available intervals for ${symbol}:`, error);
-      // Fallback to common intervals
-      return ['5m', '15m', '1h', '1d'];
+      console.error('Failed to fetch available intervals:', error);
+      return ['1m', '5m', '15m', '1h', '1d'];
     }
   }
 
   /**
-   * Get data for a specific symbol, timeframe and time range
+   * Get candlestick data for a specific symbol, interval and time range
    */
   public async getDataForRange(
     symbol: string,
@@ -65,86 +46,215 @@ export class MarketDataService {
     range: 'all' | '1d' | '4h' | '1h' = 'all'
   ): Promise<ChartCandlestick[]> {
     // Validate inputs
-    if (!symbol) {
-      console.error('Symbol is required for getDataForRange');
+    if (!symbol || !interval) {
+      console.error('Symbol and interval are required');
       return [];
     }
-    
-    if (!interval) {
-      console.error('Interval is required for getDataForRange');
-      return [];
-    }
-    
-    // Validate range parameter
-    const validRanges = ['all', '1d', '4h', '1h'];
-    if (!validRanges.includes(range)) {
-      console.error(`Invalid range: ${range}. Using default 'all' instead.`);
-      range = 'all';
-    }
-    
-    // Create a cache key
-    const cacheKey = `${symbol}-${interval}-${range}`;
-    
-    // Check if we have cached data
-    if (this.candlestickCache.has(cacheKey)) {
-      const cachedData = this.candlestickCache.get(cacheKey);
-      if (cachedData) {
-        return [...cachedData];
-      }
-    }
-    
-    // Calculate time range based on the selected range option
+
+    // Calculate time range
     const endTime = Date.now();
     let startTime: number;
 
     switch (range) {
       case '1h':
-        startTime = endTime - 60 * 60 * 1000; // 1 hour ago
+        startTime = endTime - 60 * 60 * 1000;
         break;
       case '4h':
-        startTime = endTime - 4 * 60 * 60 * 1000; // 4 hours ago
+        startTime = endTime - 4 * 60 * 60 * 1000;
         break;
       case '1d':
-        startTime = endTime - 24 * 60 * 60 * 1000; // 1 day ago
+        startTime = endTime - 24 * 60 * 60 * 1000;
         break;
+      case 'all':
       default:
-        // For 'all', use a reasonable default (e.g., 1 week)
-        startTime = endTime - 7 * 24 * 60 * 60 * 1000; // 1 week ago
+        // For 'all', use different ranges based on interval
+        startTime = this.getDefaultStartTime(interval, endTime);
         break;
     }
 
     try {
       // Fetch data from API
       const apiData = await marketApiClient.getCandlesticks(symbol, interval, startTime, endTime);
-      
+
       if (!apiData || apiData.length === 0) {
-        console.warn(`No data returned for ${symbol}/${interval} in the specified time range`);
+        console.warn(`No OHLC data for ${symbol}/${interval}`);
         return [];
       }
 
-      // Convert API data to chart-ready format
-      const chartData = apiData.map(candle => ({
-        // Convert timestamp from milliseconds to seconds for the chart
-        time: Math.floor(candle.timestamp / 1000) as Time,
-        open: candle.open || 0, // Default to 0 if null
-        high: candle.high || 0,
-        low: candle.low || 0,
-        close: candle.close || 0,
-        volume: candle.volume
-      }));
-      
+      // Convert to chart format
+      const chartData = this.convertToChartFormat(apiData);
+
       // Cache the data
+      const cacheKey = `${symbol}-${interval}`;
       this.candlestickCache.set(cacheKey, chartData);
-      
+
+      // Subscribe to WebSocket updates for this symbol/interval
+      this.subscribeToUpdates(symbol, interval);
+
       return chartData;
     } catch (error) {
-      console.error(`Failed to fetch candlestick data for ${symbol}/${interval}:`, error);
+      console.error(`Failed to fetch OHLC data for ${symbol}/${interval}:`, error);
       return [];
     }
   }
 
   /**
-   * Get the latest candlestick for a specific symbol and interval
+   * Subscribe to real-time updates
+   */
+  public subscribeToUpdates(
+    symbol: string,
+    interval: string,
+    onUpdate?: (candle: ChartCandlestick) => void
+  ): void {
+    const key = `${symbol}-${interval}`;
+
+    // Store callback if provided
+    if (onUpdate) {
+      if (!this.updateCallbacks.has(key)) {
+        this.updateCallbacks.set(key, []);
+      }
+      this.updateCallbacks.get(key)?.push(onUpdate);
+    }
+
+    // Check if already subscribed
+    if (this.activeSubscriptions.has(key)) {
+      console.log(`Already subscribed to ${key}`);
+      return;
+    }
+
+    // Connect and subscribe
+    ohlcWebSocketService.connect(
+      () => {
+        console.log(`Subscribing to OHLC updates for ${key}`);
+
+        ohlcWebSocketService.subscribeToOHLC(
+          symbol,
+          interval,
+          (update) => {
+            // Handle real-time update
+            this.handleRealtimeUpdate(symbol, interval, update.candle);
+          },
+          (completedCandle) => {
+            // Handle completed candle
+            this.handleCompletedCandle(symbol, interval, completedCandle);
+          }
+        );
+
+        this.activeSubscriptions.add(key);
+      },
+      (error) => {
+        console.error('Failed to connect to OHLC WebSocket:', error);
+      }
+    );
+  }
+
+  /**
+   * Unsubscribe from updates
+   */
+  public unsubscribeFromUpdates(symbol: string, interval: string): void {
+    const key = `${symbol}-${interval}`;
+
+    if (this.activeSubscriptions.has(key)) {
+      ohlcWebSocketService.unsubscribeFromOHLC(symbol, interval);
+      this.activeSubscriptions.delete(key);
+      this.updateCallbacks.delete(key);
+      console.log(`Unsubscribed from ${key}`);
+    }
+  }
+
+  /**
+   * Handle real-time candle update
+   */
+  private handleRealtimeUpdate(symbol: string, interval: string, candle: any): void {
+    const key = `${symbol}-${interval}`;
+    const chartCandle = this.convertSingleCandle(candle);
+
+    // Update cache
+    const cached = this.candlestickCache.get(key);
+    if (cached && cached.length > 0) {
+      // Update or add the latest candle
+      const lastCandle = cached[cached.length - 1];
+      if (lastCandle.time === chartCandle.time) {
+        // Update existing candle
+        cached[cached.length - 1] = chartCandle;
+      } else if (chartCandle.time > lastCandle.time) {
+        // Add new candle
+        cached.push(chartCandle);
+      }
+    }
+
+    // Notify callbacks
+    const callbacks = this.updateCallbacks.get(key) || [];
+    callbacks.forEach(cb => cb(chartCandle));
+  }
+
+  /**
+   * Handle completed candle
+   */
+  private handleCompletedCandle(symbol: string, interval: string, candle: any): void {
+    console.log(`Candle completed for ${symbol}/${interval}:`, candle);
+    // Completed candles are final, update cache
+    this.handleRealtimeUpdate(symbol, interval, candle);
+  }
+
+  /**
+   * Convert API data to chart format
+   */
+  private convertToChartFormat(apiData: any[]): ChartCandlestick[] {
+    return apiData
+      .map(candle => this.convertSingleCandle(candle))
+      .filter(candle => candle.open > 0) // Filter out invalid data
+      .sort((a, b) => (a.time as number) - (b.time as number)); // Ensure chronological order
+  }
+
+  /**
+   * Convert single candle to chart format
+   */
+  private convertSingleCandle(candle: any): ChartCandlestick {
+    // Handle time conversion
+    let timestamp: number;
+    if (typeof candle.time === 'string') {
+      // ISO string from backend
+      timestamp = Math.floor(new Date(candle.time).getTime() / 1000);
+    } else if (typeof candle.time === 'number') {
+      // Already a timestamp
+      timestamp = candle.time > 9999999999 ? Math.floor(candle.time / 1000) : candle.time;
+    } else {
+      timestamp = Math.floor(Date.now() / 1000);
+    }
+
+    return {
+      time: timestamp as Time,
+      open: parseFloat(candle.open) || 0,
+      high: parseFloat(candle.high) || 0,
+      low: parseFloat(candle.low) || 0,
+      close: parseFloat(candle.close) || 0,
+      volume: parseFloat(candle.volume) || 0
+    };
+  }
+
+  /**
+   * Get default start time based on interval
+   */
+  private getDefaultStartTime(interval: string, endTime: number): number {
+    switch (interval) {
+      case '1m':
+        return endTime - 2 * 60 * 60 * 1000; // 2 hours
+      case '5m':
+        return endTime - 12 * 60 * 60 * 1000; // 12 hours
+      case '15m':
+        return endTime - 2 * 24 * 60 * 60 * 1000; // 2 days
+      case '1h':
+        return endTime - 7 * 24 * 60 * 60 * 1000; // 1 week
+      case '1d':
+        return endTime - 30 * 24 * 60 * 60 * 1000; // 30 days
+      default:
+        return endTime - 24 * 60 * 60 * 1000; // Default 24 hours
+    }
+  }
+
+  /**
+   * Get latest candle for a symbol/interval
    */
   public async getLatestCandlestick(
     symbol: string,
@@ -152,79 +262,48 @@ export class MarketDataService {
   ): Promise<ChartCandlestick | null> {
     try {
       const latestCandle = await marketApiClient.getLatestCandlestick(symbol, interval);
-      
+
       if (!latestCandle) {
         return null;
       }
-      
-      const chartCandle = {
-        time: Math.floor(latestCandle.timestamp / 1000) as Time,
-        open: latestCandle.open || 0,
-        high: latestCandle.high || 0,
-        low: latestCandle.low || 0,
-        close: latestCandle.close || 0,
-        volume: latestCandle.volume
-      };
-      
-      // Update cache with the latest candle
-      const cacheKeys = Array.from(this.candlestickCache.keys())
-        .filter(key => key.startsWith(`${symbol}-${interval}`));
-      
-      for (const key of cacheKeys) {
-        const cachedData = this.candlestickCache.get(key);
-        if (cachedData) {
-          // Check if we already have this candle (by time)
-          const existingIndex = cachedData.findIndex(c => c.time === chartCandle.time);
-          
-          if (existingIndex >= 0) {
-            // Update existing candle
-            cachedData[existingIndex] = chartCandle;
-          } else {
-            // Add new candle
-            cachedData.push(chartCandle);
-          }
-        }
-      }
-      
-      return chartCandle;
+
+      return this.convertSingleCandle(latestCandle);
     } catch (error) {
-      console.error(`Failed to fetch latest candlestick for ${symbol}/${interval}:`, error);
+      console.error(`Failed to fetch latest candle for ${symbol}/${interval}:`, error);
       return null;
     }
   }
-  
+
   /**
-   * Clear cached data for a specific symbol and interval
+   * Clear cache
    */
   public clearCache(symbol?: string, interval?: string): void {
     if (!symbol && !interval) {
-      // Clear all cache
       this.candlestickCache.clear();
       return;
     }
-    
-    // Clear specific cache entries
-    const keysToRemove: string[] = [];
-    
-    for (const key of this.candlestickCache.keys()) {
-      if (symbol && interval) {
-        if (key.startsWith(`${symbol}-${interval}`)) {
-          keysToRemove.push(key);
-        }
-      } else if (symbol) {
-        if (key.startsWith(`${symbol}-`)) {
-          keysToRemove.push(key);
-        }
-      } else if (interval) {
-        if (key.includes(`-${interval}-`)) {
-          keysToRemove.push(key);
-        }
-      }
+
+    if (symbol && interval) {
+      this.candlestickCache.delete(`${symbol}-${interval}`);
     }
-    
-    keysToRemove.forEach(key => this.candlestickCache.delete(key));
+  }
+
+  /**
+   * Cleanup - unsubscribe from all WebSocket connections
+   */
+  public cleanup(): void {
+    this.activeSubscriptions.forEach(key => {
+      const [symbol, interval] = key.split('-');
+      ohlcWebSocketService.unsubscribeFromOHLC(symbol, interval);
+    });
+
+    this.activeSubscriptions.clear();
+    this.updateCallbacks.clear();
+    this.candlestickCache.clear();
+
+    ohlcWebSocketService.disconnect();
   }
 }
 
-// Export a singleton instance
+// Export singleton instance
 export const candlestickDataService = new MarketDataService();
