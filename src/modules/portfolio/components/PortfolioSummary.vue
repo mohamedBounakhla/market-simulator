@@ -1,6 +1,13 @@
 <template>
     <div class="portfolio-summary">
-        <h2>Portfolio Overview</h2>
+        <div class="header-row">
+            <h2>Portfolio Overview</h2>
+            <div v-if="wsConnected" class="ws-indicator">
+                <span class="dot connected"></span>
+                <span>Live</span>
+                <span v-if="lastUpdate" class="last-update">{{ lastUpdate }}</span>
+            </div>
+        </div>
 
         <div v-if="!hasValidPortfolioId" class="error">
             <p>No portfolio ID found. Please log in again.</p>
@@ -36,9 +43,9 @@
                 <div v-else class="cash-list">
                     <div v-for="(balance, currency) in cashBalances" :key="currency" class="cash-item">
                         <span class="currency">{{ currency }}</span>
-                        <span class="amount">{{ formatNumber(balance.available) }}</span>
-                        <span v-if="balance.reserved > 0" class="reserved">
-                            ({{ formatNumber(balance.reserved) }} reserved)
+                        <span class="amount">{{ formatNumber(getBalanceAmount(balance)) }}</span>
+                        <span v-if="getReservedAmount(balance) > 0" class="reserved">
+                            ({{ formatNumber(getReservedAmount(balance)) }} reserved)
                         </span>
                     </div>
                 </div>
@@ -88,6 +95,7 @@
 import { Options, Vue } from "vue-class-component";
 import { portfolioApiClient } from "@/modules/portfolio/api/PortfolioApiClient";
 import { authService } from "@/modules/auth/api/AuthService";
+import { portfolioWebSocketService, PortfolioUpdate } from "@/modules/portfolio/services/PortfolioWebSocketService";
 
 @Options({})
 export default class PortfolioSummary extends Vue {
@@ -95,6 +103,8 @@ export default class PortfolioSummary extends Vue {
     error = "";
     portfolioId = "";
     hasValidPortfolioId = false;
+    wsConnected = false;
+    lastUpdate = "";
 
     totalValue = 0;
     totalChange = 0;
@@ -120,7 +130,10 @@ export default class PortfolioSummary extends Vue {
         this.hasValidPortfolioId = true;
         await this.loadPortfolio();
 
-        // Refresh every 30 seconds
+        // Connect to WebSocket for real-time updates
+        this.connectWebSocket();
+
+        // Refresh every 30 seconds as backup
         this.refreshInterval = window.setInterval(() => {
             this.loadPortfolio();
         }, 30000);
@@ -130,6 +143,130 @@ export default class PortfolioSummary extends Vue {
         if (this.refreshInterval) {
             clearInterval(this.refreshInterval);
         }
+
+        // Disconnect WebSocket
+        if (this.portfolioId) {
+            portfolioWebSocketService.unsubscribeFromPortfolio(this.portfolioId);
+        }
+    }
+
+    connectWebSocket() {
+        portfolioWebSocketService.connect(
+            () => {
+                this.wsConnected = true;
+                console.log('Portfolio WebSocket connected');
+
+                // Subscribe to portfolio updates
+                portfolioWebSocketService.subscribeToPortfolio(
+                    this.portfolioId,
+                    this.handlePortfolioUpdate.bind(this),
+                    this.handlePortfolioSnapshot.bind(this)
+                );
+            },
+            (error) => {
+                console.error('Portfolio WebSocket error:', error);
+                this.wsConnected = false;
+            }
+        );
+    }
+
+    handlePortfolioUpdate(update: PortfolioUpdate) {
+        console.log('Portfolio update received:', update);
+        this.lastUpdate = new Date().toLocaleTimeString();
+
+        switch (update.updateType) {
+            case 'CASH_CHANGE':
+                if (update.cashBalances) {
+                    this.updateCashBalances(update.cashBalances);
+                }
+                break;
+
+            case 'POSITION_CHANGE':
+                if (update.assetPositions) {
+                    this.updatePositions(update.assetPositions);
+                }
+                break;
+
+            case 'FULL_UPDATE':
+                if (update.cashBalances) {
+                    this.updateCashBalances(update.cashBalances);
+                }
+                if (update.assetPositions) {
+                    this.updatePositions(update.assetPositions);
+                }
+                break;
+        }
+
+        // Recalculate total value
+        this.calculateTotalValue();
+    }
+
+    handlePortfolioSnapshot(snapshot: any) {
+        console.log('Portfolio snapshot received:', snapshot);
+
+        // Update all data from snapshot
+        if (snapshot.cashBalances) {
+            this.cashBalances = snapshot.cashBalances;
+        }
+
+        if (snapshot.positions) {
+            this.positions = Array.isArray(snapshot.positions)
+                ? snapshot.positions
+                : this.convertPositionsToArray(snapshot.positions);
+        }
+
+        this.calculateTotalValue();
+    }
+
+    updateCashBalances(balances: Record<string, any>) {
+        // Merge new balances with existing
+        for (const [currency, balance] of Object.entries(balances)) {
+            if (typeof balance === 'number') {
+                // Simple number format
+                this.cashBalances[currency] = {
+                    available: balance,
+                    reserved: 0,
+                    total: balance
+                };
+            } else {
+                // Object format
+                this.cashBalances[currency] = balance;
+            }
+        }
+    }
+
+    updatePositions(positions: Record<string, number>) {
+        // Update position quantities
+        for (const [symbol, quantity] of Object.entries(positions)) {
+            const existingPos = this.positions.find(p => p.symbol === symbol);
+            if (existingPos) {
+                existingPos.quantity = quantity;
+            } else {
+                // Add new position
+                this.positions.push({
+                    symbol,
+                    quantity,
+                    averagePrice: 0,
+                    currentPrice: 0,
+                    pnl: 0,
+                    pnlPercent: 0
+                });
+            }
+        }
+
+        // Remove positions with 0 quantity
+        this.positions = this.positions.filter(p => p.quantity > 0);
+    }
+
+    convertPositionsToArray(positions: Record<string, number>): any[] {
+        return Object.entries(positions).map(([symbol, quantity]) => ({
+            symbol,
+            quantity,
+            averagePrice: 0,
+            currentPrice: 0,
+            pnl: 0,
+            pnlPercent: 0
+        }));
     }
 
     async loadPortfolio() {
@@ -178,6 +315,8 @@ export default class PortfolioSummary extends Vue {
                 const balanceTotal = balance.total ||
                     ((balance.available || 0) + (balance.reserved || 0));
                 total += balanceTotal;
+            } else if (typeof balance === 'number') {
+                total += balance;
             }
         }
 
@@ -193,6 +332,20 @@ export default class PortfolioSummary extends Vue {
         // Calculate change (mock for now, should come from backend)
         this.totalChange = total * 0.02; // Mock 2% change
         this.totalChangePercent = 2;
+    }
+
+    getBalanceAmount(balance: any): number {
+        if (typeof balance === 'number') {
+            return balance;
+        }
+        return balance?.available || balance?.total || 0;
+    }
+
+    getReservedAmount(balance: any): number {
+        if (typeof balance === 'object' && balance !== null) {
+            return balance.reserved || 0;
+        }
+        return 0;
     }
 
     get totalChangeClass() {
@@ -241,43 +394,78 @@ export default class PortfolioSummary extends Vue {
 
 <style scoped>
 .portfolio-summary {
-    background: #1a1a1a;
+    background: #1a1d29;
     border-radius: 8px;
     padding: 20px;
-    color: #fff;
-}
-
-.portfolio-summary h2 {
-    margin: 0 0 20px 0;
     color: #d9d9d9;
 }
 
-.loading, .error {
-    padding: 40px;
+.header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.ws-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #888;
+}
+
+.ws-indicator .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.ws-indicator .dot.connected {
+    background-color: #22c55e;
+    animation: pulse 2s infinite;
+}
+
+.ws-indicator .last-update {
+    margin-left: 8px;
+    font-size: 11px;
+    opacity: 0.7;
+}
+
+@keyframes pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+    }
+    70% {
+        box-shadow: 0 0 0 10px rgba(34, 197, 94, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+    }
+}
+
+/* Rest of existing styles */
+.loading, .error, .no-data, .no-positions {
     text-align: center;
-    color: #999;
+    padding: 20px;
+    color: #888;
 }
 
 .error {
-    color: #f23645;
-}
-
-.error p {
-    margin-bottom: 16px;
+    color: #ef4444;
 }
 
 .action-btn {
-    padding: 8px 16px;
-    background: #0A9D58;
-    color: #fff;
+    background: #2563eb;
+    color: white;
     border: none;
+    padding: 10px 20px;
     border-radius: 4px;
     cursor: pointer;
-    font-size: 14px;
 }
 
 .action-btn:hover {
-    background: #098548;
+    background: #1d4ed8;
 }
 
 .summary-card {
