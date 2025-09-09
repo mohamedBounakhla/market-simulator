@@ -14,13 +14,14 @@
           <span class="symbol">{{ symbol }}</span>
           <span class="interval">{{ timeframe }}</span>
           <span v-if="latestPrice" class="price" :class="priceChangeClass">
-                        ${{ formatPrice(latestPrice) }}
-                        <span class="change">{{ priceChange >= 0 ? '↑' : '↓' }} {{ Math.abs(priceChange).toFixed(2) }}%</span>
-                    </span>
+            ${{ formatPrice(latestPrice) }}
+            <span class="change">{{ priceChange >= 0 ? '↑' : '↓' }} {{ Math.abs(priceChange).toFixed(2) }}%</span>
+          </span>
         </div>
         <div class="connection-status" v-if="wsConnected">
           <span class="dot connected"></span>
           <span>Live</span>
+          <span v-if="lastUpdate" class="last-update">{{ lastUpdate }}</span>
         </div>
       </div>
       <apexchart
@@ -37,6 +38,7 @@
 <script lang="ts">
 import { defineComponent, ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import VueApexCharts from 'vue3-apexcharts';
+import { format, fromUnixTime } from 'date-fns';
 import { ApexOptions } from 'apexcharts';
 import { candlestickDataService } from '@/modules/market/services/MarketDataService';
 import { ChartCandlestick } from '@/modules/market/models/Candlestick';
@@ -78,11 +80,13 @@ export default defineComponent({
   },
   emits: ['retry', 'priceUpdate'],
   setup(props, { emit }) {
-    // Local state
+    // Define all refs at the top
+    const chart = ref(null);
     const wsConnected = ref(false);
     const latestPrice = ref<number | null>(null);
     const previousPrice = ref<number | null>(null);
     const localChartData = ref<ChartCandlestick[]>([]);
+    const lastUpdate = ref('');
 
     // Computed properties
     const priceChange = computed(() => {
@@ -103,9 +107,8 @@ export default defineComponent({
         return [{ data: [] }];
       }
 
-      // Transform data for ApexCharts
       const candleData = data.map(candle => ({
-        x: new Date(Number(candle.time) * 1000),
+        x: Number(candle.time) * 1000,
         y: [candle.open, candle.high, candle.low, candle.close]
       }));
 
@@ -115,8 +118,46 @@ export default defineComponent({
       }];
     });
 
+    // Helper functions for date formatting
+    const getAxisFormat = (): string => {
+      switch (props.timeframe) {
+        case '1d':
+        case '1w':
+        case '1M':
+          return 'dd MMM';
+        case '1h':
+        case '4h':
+          return 'HH:mm';
+        case '1m':
+        case '5m':
+        case '15m':
+        case '30m':
+          return 'HH:mm:ss';
+        default:
+          return 'HH:mm';
+      }
+    };
+
+    const getTooltipFormat = (): string => {
+      switch (props.timeframe) {
+        case '1d':
+        case '1w':
+        case '1M':
+          return 'dd MMM yyyy';
+        case '1h':
+        case '4h':
+          return 'dd MMM HH:mm';
+        case '1m':
+        case '5m':
+        case '15m':
+        case '30m':
+          return 'dd MMM HH:mm:ss';
+        default:
+          return 'dd MMM HH:mm';
+      }
+    };
+
     const chartOptions = computed((): ApexOptions => {
-      // Calculate x-axis range based on the data and range prop
       let xAxisMin = undefined;
       let xAxisMax = undefined;
 
@@ -124,7 +165,7 @@ export default defineComponent({
         const data = series.value[0].data;
         const lastCandle = data[data.length - 1];
         if (lastCandle && lastCandle.x) {
-          const lastTime = new Date(lastCandle.x).getTime();
+          const lastTime = lastCandle.x;
 
           switch (props.range) {
             case '1h':
@@ -185,7 +226,10 @@ export default defineComponent({
           enabled: true,
           theme: 'dark',
           x: {
-            format: getTimeFormat()
+            formatter: function(val: any): string {
+              const tooltipFormat = getTooltipFormat();
+              return format(fromUnixTime(val / 1000), tooltipFormat);
+            }
           },
           y: {
             formatter: (value: number) => `$${value.toFixed(2)}`
@@ -199,11 +243,10 @@ export default defineComponent({
             style: {
               colors: '#d9d9d9'
             },
-            datetimeFormatter: {
-              year: 'yyyy',
-              month: 'MMM \'yy',
-              day: 'dd MMM',
-              hour: 'HH:mm'
+            formatter: function(val: any): string {
+              const date = fromUnixTime(val / 1000);
+              const axisFormat = getAxisFormat();
+              return format(date, axisFormat);
             }
           }
         },
@@ -240,21 +283,6 @@ export default defineComponent({
       };
     });
 
-    // Methods
-    const getTimeFormat = (): string => {
-      switch (props.timeframe) {
-        case '1d':
-        case '1w':
-        case '1M':
-          return 'dd MMM yyyy';
-        case '1h':
-        case '4h':
-          return 'dd MMM HH:mm';
-        default:
-          return 'HH:mm:ss';
-      }
-    };
-
     const formatPrice = (price: number): string => {
       if (!price || isNaN(price)) return '0.00';
       return price.toFixed(2);
@@ -263,33 +291,26 @@ export default defineComponent({
     const handleRealtimeUpdate = (candle: ChartCandlestick) => {
       console.log('Received real-time candle update:', candle);
 
-      // Update latest price
       previousPrice.value = latestPrice.value;
       latestPrice.value = candle.close;
+      lastUpdate.value = format(new Date(), 'HH:mm:ss');
 
-      // Update local chart data
       const existingIndex = localChartData.value.findIndex(c => c.time === candle.time);
       if (existingIndex >= 0) {
-        // Update existing candle
         localChartData.value[existingIndex] = candle;
       } else {
-        // Add new candle
         localChartData.value.push(candle);
-        // Keep only last 500 candles for performance
         if (localChartData.value.length > 500) {
           localChartData.value = localChartData.value.slice(-500);
         }
       }
 
-      // Emit price update
       emit('priceUpdate', candle.close);
-
-      // Update chart
       updateChart();
     };
 
     const updateChart = () => {
-      const chartRef = (refs.chart as any)?.chart;
+      const chartRef = (chart.value as any)?.chart;
       if (chartRef) {
         chartRef.updateSeries([{
           name: 'Price',
@@ -321,9 +342,7 @@ export default defineComponent({
       wsConnected.value = false;
     };
 
-    // Lifecycle and watchers
     onMounted(() => {
-      // Copy initial data
       if (props.chartData && props.chartData.length > 0) {
         localChartData.value = [...props.chartData];
         const lastCandle = localChartData.value[localChartData.value.length - 1];
@@ -333,7 +352,6 @@ export default defineComponent({
         }
       }
 
-      // Subscribe to WebSocket updates
       subscribeToUpdates();
     });
 
@@ -341,13 +359,11 @@ export default defineComponent({
       unsubscribeFromUpdates();
     });
 
-    // Watch for symbol or timeframe changes
     watch(() => [props.symbol, props.timeframe], () => {
       unsubscribeFromUpdates();
       subscribeToUpdates();
     });
 
-    // Watch for new chart data from parent
     watch(() => props.chartData, (newData) => {
       if (newData && newData.length > 0) {
         localChartData.value = [...newData];
@@ -361,15 +377,11 @@ export default defineComponent({
       }
     }, { deep: true });
 
-    // Template refs
-    const refs = {
-      chart: ref(null)
-    };
-
     return {
-      ...refs,
+      chart,
       wsConnected,
       latestPrice,
+      lastUpdate,
       priceChange,
       priceChangeClass,
       series,

@@ -66,7 +66,9 @@
             />
           </div>
           <div class="panel">
-            <OrderList />
+            <OrderList
+                :portfolio-id="portfolioId"
+            />
           </div>
         </div>
       </aside>
@@ -121,6 +123,7 @@ export default defineComponent({
     const chartErrorMessage = ref('');
     const currentPrice = ref(0);
     const username = ref('');
+    const portfolioId = ref('');
 
     // Available options
     const timeframes = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
@@ -201,8 +204,9 @@ export default defineComponent({
 
     // Lifecycle
     onMounted(async () => {
-      // Get username
+      // Get username and portfolioId
       username.value = authService.getUsername() || 'User';
+      portfolioId.value = authService.getPortfolioId() || '';
 
       // Initialize services
       await orderService.initialize();
@@ -236,6 +240,7 @@ export default defineComponent({
       chartErrorMessage,
       currentPrice,
       username,
+      portfolioId,
       timeframes,
       timeRanges,
       onSymbolChange,

@@ -123,8 +123,8 @@
 
 <script>
 import { ref, onMounted, onUnmounted } from 'vue';
-import { botWebSocketService } from '../services/BotWebSocketService';
-import { botService } from '../services/BotService';
+import { botWebSocketService } from '@/modules/bot/services/BotWebSocketService';
+import { botService } from '@/modules/bot/services/BotService';
 
 export default {
     name: 'BotDashboard',
