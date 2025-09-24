@@ -137,12 +137,26 @@ export class HttpClient {
     let url = path;
 
     if (params) {
-      const searchParams = params instanceof URLSearchParams
-        ? params
-        : new URLSearchParams(Object.entries(params).filter(([_, v]) => v !== undefined));
+      // If it's already URLSearchParams, use it directly
+      if (params instanceof URLSearchParams) {
+        url = `${path}${path.includes('?') ? '&' : '?'}${params.toString()}`;
+      } else {
+        // Convert object to URLSearchParams, ensuring all values are strings
+        const searchParams = new URLSearchParams();
 
-      if (searchParams.toString()) {
-        url = `${path}${path.includes('?') ? '&' : '?'}${searchParams}`;
+        for (const [key, value] of Object.entries(params)) {
+          if (value !== undefined && value !== null) {
+            // Ensure the value is converted to string properly
+            // This prevents Date objects from being toString()'d incorrectly
+            const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
+            searchParams.append(key, stringValue);
+          }
+        }
+
+        const queryString = searchParams.toString();
+        if (queryString) {
+          url = `${path}${path.includes('?') ? '&' : '?'}${queryString}`;
+        }
       }
     }
 

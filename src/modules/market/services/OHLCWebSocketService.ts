@@ -18,7 +18,7 @@ export interface OHLCUpdate {
 }
 
 type UpdateCallback = (update: OHLCUpdate) => void;
-type CompletedCallback = (candle: any) => void;
+type DataCallback = (data: any[]) => void;
 type ConnectionCallback = () => void;
 type ErrorCallback = (error: any) => void;
 
@@ -27,7 +27,6 @@ class OHLCWebSocketService {
   private connected = false;
   private subscriptions: Map<string, StompSubscription> = new Map();
   private updateCallbacks: Map<string, UpdateCallback[]> = new Map();
-  private completedCallbacks: Map<string, CompletedCallback[]> = new Map();
 
   /**
    * Connect to WebSocket
@@ -40,6 +39,7 @@ class OHLCWebSocketService {
     }
 
     this.stompClient = new Client({
+      // Use the market-data endpoint as shown in your config
       webSocketFactory: () => new SockJS('http://localhost:8080/ws/market-data'),
 
       debug: (str: string): void => {
@@ -76,148 +76,174 @@ class OHLCWebSocketService {
 
   /**
    * Subscribe to OHLC updates for a symbol and interval
+   * Backend provides initial data on subscription via @SubscribeMapping
    */
   public subscribeToOHLC(
     symbol: string,
     interval: string,
     onUpdate: UpdateCallback,
-    onCompleted?: CompletedCallback
+    onInitialData?: DataCallback
   ): void {
-    const updateTopic = `/topic/ohlc/${symbol}/${interval}`;
-    const completeTopic = `/topic/ohlc/complete/${symbol}/${interval}`;
+    const topic = `/topic/ohlc/${symbol}/${interval}`;
+    const key = `${symbol}-${interval}`;
 
     // Store callbacks
-    const updateKey = `${symbol}-${interval}`;
-    if (!this.updateCallbacks.has(updateKey)) {
-      this.updateCallbacks.set(updateKey, []);
+    if (!this.updateCallbacks.has(key)) {
+      this.updateCallbacks.set(key, []);
     }
-    this.updateCallbacks.get(updateKey)?.push(onUpdate);
-
-    if (onCompleted) {
-      if (!this.completedCallbacks.has(updateKey)) {
-        this.completedCallbacks.set(updateKey, []);
-      }
-      this.completedCallbacks.get(updateKey)?.push(onCompleted);
-    }
+    this.updateCallbacks.get(key)?.push(onUpdate);
 
     if (!this.connected || !this.stompClient) {
-      console.warn('Not connected, queuing subscription for', updateTopic);
+      console.warn('Not connected, queuing subscription for', topic);
       // Connect and retry
       this.connect(() => {
-        this.subscribeToOHLC(symbol, interval, onUpdate, onCompleted);
+        this.subscribeToOHLC(symbol, interval, onUpdate, onInitialData);
       });
       return;
     }
 
     // Subscribe to real-time updates
-    if (!this.subscriptions.has(updateTopic)) {
-      console.log('Subscribing to OHLC updates:', updateTopic);
+    if (!this.subscriptions.has(topic)) {
+      console.log('Subscribing to OHLC updates:', topic);
 
-      const subscription = this.stompClient.subscribe(updateTopic, (message: IMessage) => {
+      const subscription = this.stompClient.subscribe(topic, (message: IMessage) => {
         try {
           const data = JSON.parse(message.body);
-          console.log('Received OHLC update:', data);
+          console.log('Received OHLC data:', data);
 
-          // Call all registered callbacks
-          const callbacks = this.updateCallbacks.get(updateKey) || [];
-          callbacks.forEach(cb => cb(data));
+          // Check if it's initial data (array) or update (single object)
+          if (Array.isArray(data)) {
+            // Initial data from @SubscribeMapping
+            onInitialData?.(data);
+          } else {
+            // Real-time update
+            const callbacks = this.updateCallbacks.get(key) || [];
+            callbacks.forEach(cb => cb(data));
+          }
         } catch (error) {
-          console.error('Error processing OHLC update:', error);
+          console.error('Error processing OHLC message:', error);
         }
       });
 
-      this.subscriptions.set(updateTopic, subscription);
+      this.subscriptions.set(topic, subscription);
+    }
+  }
+
+  /**
+   * Subscribe to order book updates
+   */
+  public subscribeToOrderBook(
+    symbol: string,
+    onUpdate: (data: any) => void
+  ): void {
+    const topic = `/topic/orderbook/${symbol}`;
+
+    if (!this.connected || !this.stompClient) {
+      console.warn('Not connected, queuing subscription for', topic);
+      this.connect(() => {
+        this.subscribeToOrderBook(symbol, onUpdate);
+      });
+      return;
     }
 
-    // Subscribe to completed candles if callback provided
-    if (onCompleted && !this.subscriptions.has(completeTopic)) {
-      console.log('Subscribing to completed candles:', completeTopic);
+    if (!this.subscriptions.has(topic)) {
+      console.log('Subscribing to order book:', topic);
 
-      const completedSub = this.stompClient.subscribe(completeTopic, (message: IMessage) => {
+      const subscription = this.stompClient.subscribe(topic, (message: IMessage) => {
         try {
           const data = JSON.parse(message.body);
-          console.log('Candle completed:', data);
-
-          // Call all registered callbacks
-          const callbacks = this.completedCallbacks.get(updateKey) || [];
-          callbacks.forEach(cb => cb(data));
+          console.log('Received order book update:', data);
+          onUpdate(data);
         } catch (error) {
-          console.error('Error processing completed candle:', error);
+          console.error('Error processing order book update:', error);
         }
       });
 
-      this.subscriptions.set(completeTopic, completedSub);
+      this.subscriptions.set(topic, subscription);
     }
+  }
+
+  /**
+   * Subscribe to ticker updates (best bid/ask)
+   */
+  public subscribeToTicker(
+    symbol: string,
+    onUpdate: (data: any) => void
+  ): void {
+    const topic = `/topic/ticker/${symbol}`;
+
+    if (!this.connected || !this.stompClient) {
+      console.warn('Not connected, queuing subscription for', topic);
+      this.connect(() => {
+        this.subscribeToTicker(symbol, onUpdate);
+      });
+      return;
+    }
+
+    if (!this.subscriptions.has(topic)) {
+      console.log('Subscribing to ticker:', topic);
+
+      const subscription = this.stompClient.subscribe(topic, (message: IMessage) => {
+        try {
+          const data = JSON.parse(message.body);
+          console.log('Received ticker update:', data);
+          onUpdate(data);
+        } catch (error) {
+          console.error('Error processing ticker update:', error);
+        }
+      });
+
+      this.subscriptions.set(topic, subscription);
+    }
+  }
+
+  /**
+   * Request order book snapshot (client-initiated)
+   */
+  public requestOrderBookSnapshot(symbol: string): void {
+    if (!this.connected || !this.stompClient) {
+      console.warn('Not connected, cannot request snapshot');
+      return;
+    }
+
+    const destination = `/app/orderbook/${symbol}`;
+    console.log('Requesting order book snapshot:', destination);
+
+    this.stompClient.publish({
+      destination,
+      body: '{}'
+    });
   }
 
   /**
    * Unsubscribe from OHLC updates
    */
   public unsubscribeFromOHLC(symbol: string, interval: string): void {
-    const updateTopic = `/topic/ohlc/${symbol}/${interval}`;
-    const completeTopic = `/topic/ohlc/complete/${symbol}/${interval}`;
-    const updateKey = `${symbol}-${interval}`;
+    const topic = `/topic/ohlc/${symbol}/${interval}`;
+    const key = `${symbol}-${interval}`;
 
-    // Unsubscribe from topics
-    [updateTopic, completeTopic].forEach(topic => {
-      const subscription = this.subscriptions.get(topic);
-      if (subscription) {
-        subscription.unsubscribe();
-        this.subscriptions.delete(topic);
-        console.log('Unsubscribed from:', topic);
-      }
-    });
+    const subscription = this.subscriptions.get(topic);
+    if (subscription) {
+      subscription.unsubscribe();
+      this.subscriptions.delete(topic);
+      console.log('Unsubscribed from:', topic);
+    }
 
-    // Clear callbacks
-    this.updateCallbacks.delete(updateKey);
-    this.completedCallbacks.delete(updateKey);
+    this.updateCallbacks.delete(key);
   }
 
   /**
-   * Request historical OHLC data
+   * Unsubscribe from order book
    */
-  public requestHistoricalData(
-    symbol: string,
-    interval: string,
-    from: Date,
-    to: Date
-  ): void {
-    if (!this.connected || !this.stompClient) {
-      console.warn('Not connected, cannot request historical data');
-      return;
+  public unsubscribeFromOrderBook(symbol: string): void {
+    const topic = `/topic/orderbook/${symbol}`;
+
+    const subscription = this.subscriptions.get(topic);
+    if (subscription) {
+      subscription.unsubscribe();
+      this.subscriptions.delete(topic);
+      console.log('Unsubscribed from order book:', topic);
     }
-
-    const destination = `/app/ohlc/${symbol}/${interval}/history`;
-    const payload = {
-      from: from.toISOString(),
-      to: to.toISOString()
-    };
-
-    console.log('Requesting historical OHLC data:', destination, payload);
-
-    this.stompClient.publish({
-      destination,
-      body: JSON.stringify(payload)
-    });
-  }
-
-  /**
-   * Request latest candle
-   */
-  public requestLatestCandle(symbol: string, interval: string): void {
-    if (!this.connected || !this.stompClient) {
-      console.warn('Not connected, cannot request latest candle');
-      return;
-    }
-
-    const destination = `/app/ohlc/${symbol}/${interval}/latest`;
-
-    console.log('Requesting latest candle:', destination);
-
-    this.stompClient.publish({
-      destination,
-      body: '{}'
-    });
   }
 
   /**
@@ -229,7 +255,6 @@ class OHLCWebSocketService {
       this.subscriptions.forEach(sub => sub.unsubscribe());
       this.subscriptions.clear();
       this.updateCallbacks.clear();
-      this.completedCallbacks.clear();
 
       this.stompClient.deactivate();
       this.stompClient = null;

@@ -29,6 +29,7 @@ class PortfolioWebSocketService {
     }
 
     this.stompClient = new Client({
+      // Use the portfolio endpoint from your backend config
       webSocketFactory: () => new SockJS('http://localhost:8080/ws/portfolio'),
 
       debug: (str: string): void => {

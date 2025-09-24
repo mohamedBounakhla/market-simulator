@@ -251,7 +251,6 @@ export default {
 
             const strategies = [
                 "random",
-                "momentum",
                 "spread",
                 "marketmaker",
                 "aggressive",

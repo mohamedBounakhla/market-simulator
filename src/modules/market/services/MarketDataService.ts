@@ -1,5 +1,6 @@
 // src/modules/market/services/MarketDataService.ts
 
+// @ts-ignore
 import { parseISO, getTime, formatISO } from 'date-fns';
 import { marketApiClient } from '@/modules/market/api/MarketApiClient';
 import { ohlcWebSocketService } from './OHLCWebSocketService';

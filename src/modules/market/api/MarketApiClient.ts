@@ -1,4 +1,5 @@
-import { formatISO } from 'date-fns';
+// src/modules/market/api/MarketApiClient.ts
+
 import { apiV1Client } from '@/modules/shared/HttpClient';
 
 export interface ApiCandlestickData {
@@ -48,34 +49,56 @@ export class MarketApiClient {
     }
 
     /**
+     * Format date for backend API (ISO format without timezone)
+     */
+    private formatDateForBackend(date: Date): string {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        const hours = String(date.getHours()).padStart(2, '0');
+        const minutes = String(date.getMinutes()).padStart(2, '0');
+        const seconds = String(date.getSeconds()).padStart(2, '0');
+
+        return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
+    }
+
+    /**
      * Get candlestick data using the NEW /charts/ohlc endpoint
      */
     public async getCandlesticks(
-        symbol: string,
-        interval: string,
-        startTime: number,
-        endTime: number
+      symbol: string,
+      interval: string,
+      startTime: number,
+      endTime: number
     ): Promise<ApiCandlestickData[]> {
         try {
-            // Convert timestamps to ISO strings using date-fns
-            const fromDate = formatISO(new Date(startTime));
-            const toDate = formatISO(new Date(endTime));
+            // Convert timestamps to Date objects
+            const fromDate = new Date(startTime);
+            const toDate = new Date(endTime);
+
+            // Format dates for backend (ISO without timezone)
+            const fromDateStr = this.formatDateForBackend(fromDate);
+            const toDateStr = this.formatDateForBackend(toDate);
 
             console.log(`Fetching OHLC data for ${symbol}`, {
                 interval,
-                from: fromDate,
-                to: toDate
+                from: fromDateStr,
+                to: toDateStr,
+                fromTimestamp: startTime,
+                toTimestamp: endTime
             });
 
-            // Use the NEW endpoint format
-            const response = await apiV1Client.get<ApiResponse<ApiCandlestickData[]>>(
-                `/charts/ohlc/${symbol}`,
-                {
-                    interval: interval,
-                    from: fromDate,
-                    to: toDate
-                }
-            );
+            // Build URL with query parameters manually to ensure correct encoding
+            const params = new URLSearchParams();
+            params.append('interval', interval);
+            params.append('from', fromDateStr);
+            params.append('to', toDateStr);
+
+            const url = `/charts/ohlc/${symbol}?${params.toString()}`;
+            console.log('Final request URL:', url);
+
+            // Make the request without passing params to get() to avoid conversion issues
+            const response = await apiV1Client.get<ApiResponse<ApiCandlestickData[]>>(url);
 
             // Handle the wrapped response
             if (response.success && response.data) {
@@ -98,14 +121,17 @@ export class MarketApiClient {
      * Get the latest candlestick using the new endpoint
      */
     public async getLatestCandlestick(
-        symbol: string,
-        interval: string
+      symbol: string,
+      interval: string
     ): Promise<ApiCandlestickData | null> {
         try {
-            const response = await apiV1Client.get<ApiResponse<ApiCandlestickData>>(
-                `/charts/ohlc/${symbol}/latest`,
-                { interval }
-            );
+            // Build URL with query parameter
+            const params = new URLSearchParams();
+            params.append('interval', interval);
+
+            const url = `/charts/ohlc/${symbol}/latest?${params.toString()}`;
+
+            const response = await apiV1Client.get<ApiResponse<ApiCandlestickData>>(url);
 
             if (response.success && response.data) {
                 return response.data;
